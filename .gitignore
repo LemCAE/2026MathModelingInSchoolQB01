@@ -1,3 +1,8 @@
 node_modules
 论文访问邮箱及API.md
 .claude/
+*.log
+*.aux
+*.out
+*.synctex.gz
+论文.docx

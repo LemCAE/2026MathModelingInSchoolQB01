@@ -132,119 +132,147 @@ def calc_overall_satisfaction(dist, util_rate, price_ratio=1.0):
     return 0.2 * s1 + 0.3 * s2 + 0.5 * s3
 
 # ============================================================
+# 满意度驱动的不动点迭代分配
+# ============================================================
+def assign_by_satisfaction(station_sizes, constrained_demand):
+    """
+    基于满意度的分配：每个小区选择满意度最高的可达站点。
+    满意度包含S2（依赖利用率），S2又依赖有效需求（依赖满意度）。
+    通过不动点迭代求解该循环依赖。
+
+    station_sizes: [(community_idx, size)] 站点列表
+    constrained_demand: [N, 6] 各小区各服务需求
+    返回: (assignment, station_load, station_util, community_satisfaction, covered_elderly)
+    """
+    if len(station_sizes) == 0:
+        return {}, {}, {}, np.zeros(N), 0.0
+
+    station_cap = {}       # {si: monthly_capacity}
+    station_size_map = {}  # {si: size}
+    for idx, sz in station_sizes:
+        station_cap[idx] = monthly_capacity[sz - 1]
+        station_size_map[idx] = sz
+
+    # 每小区月总需求
+    comm_monthly_total = constrained_demand.sum(axis=1)  # [N]
+
+    # Step 1: 初始化 S2 = 1.0 (假设低负载)
+    S2_values = {si: 1.0 for si, _ in station_sizes}
+    prev_assignment = {}
+
+    MAX_ITER = 30
+    for iteration in range(MAX_ITER):
+        # Step 2: 每个社区选满意度最高的可达站点
+        assignment = {}
+        station_load_raw = {si: 0.0 for si, _ in station_sizes}
+
+        for k in range(N):
+            best_si = None
+            best_s = -1.0
+            for si, _ in station_sizes:
+                d = dist_matrix[k, si]
+                if d > SERVICE_RADIUS:
+                    continue
+                s1 = calc_distance_satisfaction(d)
+                s2 = S2_values[si]
+                s = 0.2 * s1 + 0.3 * s2 + 0.5 * 1.0  # S3=1.0 in Q2
+                if s > best_s:
+                    best_s = s
+                    best_si = si
+
+            if best_si is not None:
+                assignment[k] = best_si
+                station_load_raw[best_si] += comm_monthly_total[k]
+
+        # Step 3: 计算有效服务量 = 需求 × 满意度
+        # (题目定义: 实际有效服务人次 = 理论需求人次 × 服务满意度)
+        station_effective = {si: 0.0 for si, _ in station_sizes}
+        S_full = np.zeros(N)
+
+        for k, si in assignment.items():
+            d = dist_matrix[k, si]
+            s1 = calc_distance_satisfaction(d)
+            s2 = S2_values[si]
+            s = 0.2 * s1 + 0.3 * s2 + 0.5 * 1.0
+            s = np.clip(s, 0.6, 1.0)
+            S_full[k] = s
+            station_effective[si] += comm_monthly_total[k] * s
+
+        # Step 4: 计算利用率并更新 S2
+        new_S2_values = {}
+        for si, _ in station_sizes:
+            util = station_effective[si] / station_cap[si] if station_cap[si] > 0 else 0.0
+            new_S2_values[si] = calc_utilization_satisfaction(util)
+
+        # Step 5: 检查收敛
+        if assignment == prev_assignment:
+            break
+        prev_assignment = assignment.copy()
+        S2_values = new_S2_values.copy()
+
+    # 最终计算：覆盖率和满意度
+    # (使用收敛后的S2重新精确计算)
+    community_satisfaction = np.zeros(N)
+    covered_elderly = 0.0
+
+    for k in range(N):
+        si = assignment.get(k)
+        if si is not None:
+            d = dist_matrix[k, si]
+            s1 = calc_distance_satisfaction(d)
+            s2 = new_S2_values[si]
+            s = 0.2 * s1 + 0.3 * s2 + 0.5 * 1.0
+            s = np.clip(s, 0.6, 1.0)
+            community_satisfaction[k] = s
+            covered_elderly += elderly_total[k]
+        else:
+            community_satisfaction[k] = 0.0
+
+    # 最终利用率
+    station_util = {}
+    for si, _ in station_sizes:
+        station_util[si] = station_effective[si] / station_cap[si] if station_cap[si] > 0 else 0.0
+
+    return assignment, station_effective, station_util, community_satisfaction, covered_elderly
+
+# ============================================================
 # 适应度评估函数
 # ============================================================
-def evaluate_fitness(chromosome):
+def evaluate_fitness(chromosome, constrained_demand, elderly_total):
     """
-    评估染色体适应度
-    chromosome: [N] 整数, 0=无站, 1=小, 2=中, 3=大
-    返回: (fitness, coverage, avg_satisfaction, cost, num_stations, details)
+    评估染色体适应度（满意度驱动的不动点迭代分配）
     """
-    # 计算建设成本
     total_cost = 0
-    station_sizes = []  # [(community_idx, size)]
+    station_sizes = []
     for k in range(N):
         sz = chromosome[k]
         if sz > 0:
             total_cost += build_costs[sz - 1]
             station_sizes.append((k, sz))
 
-    # 预算惩罚
     if total_cost > BUDGET:
         penalty = 1.0 + (total_cost - BUDGET) / BUDGET * 2.0
-        return -penalty, 0.0, 0.0, total_cost, len(station_sizes), {}
+        return -penalty, 0.0, 0.0, total_cost, 0, {}
 
     if len(station_sizes) == 0:
         return -10.0, 0.0, 0.0, 0.0, 0, {}
 
-    # 站点容量
-    station_cap = {}  # {comm_idx: monthly_capacity}
-    for idx, sz in station_sizes:
-        station_cap[idx] = monthly_capacity[sz - 1]
+    assignment, station_load, station_util, community_sat, covered = \
+        assign_by_satisfaction(station_sizes, constrained_demand)
 
-    # 社区到站点的分配（迭代至收敛）
-    assignment = {}  # {community_idx: station_idx}
-    # 初始分配：最近的在半径内的站点
-    for k in range(N):
-        candidates = []
-        for si, _ in station_sizes:
-            d = dist_matrix[k, si]
-            if d <= SERVICE_RADIUS:
-                candidates.append((d, si))
-        if candidates:
-            candidates.sort()
-            assignment[k] = candidates[0][1]
+    if len(assignment) == 0:
+        return -5.0, 0.0, 0.0, total_cost, len(station_sizes), {}
 
-    # 迭代重分配（考虑满意度）
-    for _ in range(5):
-        changed = False
-        # 计算各站当前利用率
-        station_load = {si: 0.0 for si, _ in station_sizes}
-        for k, si in assignment.items():
-            station_load[si] += constrained_demand[k, :].sum()
+    total_elderly = np.sum(elderly_total)
+    coverage_rate = covered / total_elderly if total_elderly > 0 else 0.0
 
-        station_util = {}
-        for si, cap in station_cap.items():
-            station_util[si] = min(station_load.get(si, 0) / cap, 1.5)
-
-        # 检查是否重新分配
-        for k in range(N):
-            best_si = assignment.get(k)
-            best_s = 0
-            for si, _ in station_sizes:
-                d = dist_matrix[k, si]
-                if d > SERVICE_RADIUS:
-                    continue
-                util = station_util[si]
-                s = calc_overall_satisfaction(d, util)
-                if s > best_s:
-                    best_s = s
-                    best_si = si
-            if best_si is not None and best_si != assignment.get(k):
-                assignment[k] = best_si
-                changed = True
-
-        if not changed:
-            break
-
-    # 最终满意度计算
-    station_load = {si: 0.0 for si, _ in station_sizes}
-    for k, si in assignment.items():
-        station_load[si] += constrained_demand[k, :].sum()
-
-    station_util = {}
-    for si, cap in station_cap.items():
-        station_util[si] = min(station_load.get(si, 0) / cap, 1.5)
-
-    community_satisfaction = np.zeros(N)
-    covered_elderly = 0
-
-    for k in range(N):
-        si = assignment.get(k)
-        if si is not None:
-            d = dist_matrix[k, si]
-            util = station_util[si]
-            community_satisfaction[k] = calc_overall_satisfaction(d, util)
-            # 检查容量：如果站点超负荷，按比例覆盖
-            capacity_ratio = min(1.0, station_cap[si] / max(1, station_load[si]))
-            covered_elderly += elderly_total[k] * capacity_ratio
-        else:
-            community_satisfaction[k] = 0.0
-
-    coverage_rate = covered_elderly / total_elderly_sum
-    # 只统计有分配的社区的满意度
-    covered_indices = [k for k in range(N) if assignment.get(k) is not None]
-    if covered_indices:
-        avg_satisfaction = np.mean(community_satisfaction[covered_indices])
-    else:
-        avg_satisfaction = 0.0
-
-    # 适应度 = 加权和
+    covered_indices = list(assignment.keys())
+    avg_satisfaction = np.mean(community_sat[covered_indices]) if covered_indices else 0.0
     fitness = 0.5 * coverage_rate + 0.5 * avg_satisfaction
 
     details = {
         'assignment': assignment,
-        'satisfaction': community_satisfaction,
+        'satisfaction': community_sat,
         'coverage_rate': coverage_rate,
         'avg_satisfaction': avg_satisfaction,
         'station_util': station_util,
@@ -252,7 +280,8 @@ def evaluate_fitness(chromosome):
         'total_cost': total_cost,
         'num_stations': len(station_sizes),
         'station_sizes': station_sizes,
-        'covered': sum(1 for k in range(N) if assignment.get(k) is not None),
+        'covered': len(covered_indices),
+        'iterations': len(assignment),  # placeholder
     }
 
     return fitness, coverage_rate, avg_satisfaction, total_cost, len(station_sizes), details
@@ -348,7 +377,7 @@ for gen in range(GENERATIONS):
     # 评估适应度
     fitness_results = []
     for ind in population:
-        fit, cov, sat, cost, ns, details = evaluate_fitness(ind)
+        fit, cov, sat, cost, ns, details = evaluate_fitness(ind, constrained_demand, elderly_total)
         fitness_results.append((fit, cov, sat, cost, ns, details, ind))
 
     # 排序
@@ -369,14 +398,14 @@ for gen in range(GENERATIONS):
     new_population = elites.copy()
 
     while len(new_population) < POP_SIZE:
-        # 锦标赛选择
-        t1_idx = np.random.randint(0, POP_SIZE // 2)
-        t2_idx = np.random.randint(0, POP_SIZE // 2)
-        p1 = fitness_results[min(t1_idx, t2_idx)][6]
+        # 锦标赛选择（按适应度比较）
+        t1 = fitness_results[np.random.randint(0, POP_SIZE // 2)]
+        t2 = fitness_results[np.random.randint(0, POP_SIZE // 2)]
+        p1 = t1[6] if t1[0] > t2[0] else t2[6]
 
-        t1_idx = np.random.randint(0, POP_SIZE // 2)
-        t2_idx = np.random.randint(0, POP_SIZE // 2)
-        p2 = fitness_results[min(t1_idx, t2_idx)][6]
+        t1 = fitness_results[np.random.randint(0, POP_SIZE // 2)]
+        t2 = fitness_results[np.random.randint(0, POP_SIZE // 2)]
+        p2 = t1[6] if t1[0] > t2[0] else t2[6]
 
         if np.random.random() < CROSSOVER_RATE:
             c1, c2 = crossover(p1, p2)
@@ -398,9 +427,44 @@ for gen in range(GENERATIONS):
               f"覆盖率={top[1]:.4f} | 满意度={top[2]:.4f} | "
               f"成本={top[3]:.0f}万 | 站点={top[4]} | 用时={elapsed:.1f}s")
 
+elapsed_ga = time.time() - t0
+print(f"\nGA进化完成，用时：{elapsed_ga:.1f}秒，最优适应度：{best_fitness:.4f}")
+
+# ---- 局部搜索精化 ----
+print("执行局部搜索...")
+improved = True
+ls_rounds = 0
+while improved and ls_rounds < 10:
+    improved = False
+    ls_rounds += 1
+    for i in range(N):
+        orig_val = best_individual[i]
+        for new_val in range(4):
+            if new_val == orig_val:
+                continue
+            test_ind = best_individual.copy()
+            test_ind[i] = new_val
+            # 预算检查
+            test_cost = sum(build_costs[test_ind[k]-1] for k in range(N) if test_ind[k] > 0)
+            if test_cost > BUDGET:
+                continue
+            test_fit, test_cov, test_sat, test_cost2, _, _ = evaluate_fitness(
+                test_ind, constrained_demand, elderly_total)
+            if test_fit > best_fitness:
+                best_fitness = test_fit
+                best_individual = test_ind.copy()
+                improved = True
+                # 立即用新个体继续搜索
+                break
+        if improved:
+            break
+
 elapsed_total = time.time() - t0
-print(f"\n进化完成，总用时：{elapsed_total:.1f}秒")
-print(f"最优适应度：{best_fitness:.4f}")
+if ls_rounds > 1:
+    print(f"  局部搜索改进：{ls_rounds}轮, 新最优适应度={best_fitness:.4f}")
+else:
+    print(f"  局部搜索未找到改进，GA已达局部最优")
+print(f"  总用时：{elapsed_total:.1f}秒")
 
 # ============================================================
 # 输出最优方案
@@ -409,7 +473,7 @@ print("\n" + "=" * 70)
 print("2.3 最优方案详情")
 print("=" * 70)
 
-details = evaluate_fitness(best_individual)
+details = evaluate_fitness(best_individual, constrained_demand, elderly_total)
 _, coverage, avg_sat, total_cost, n_stations, details = details
 
 print(f"\n建设成本：{total_cost:.0f} 万元（预算上限：{BUDGET}万元）")
@@ -519,35 +583,37 @@ ax1.legend(fontsize=10)
 
 # 右：选址网络图
 # 小区位置用MDS或简单环形布局
-angles = np.linspace(0, 2*np.pi, N, endpoint=False)
-pos_x = np.cos(angles) * 5
-pos_y = np.sin(angles) * 5
+# MDS多维缩放：将距离矩阵嵌入二维空间，位置反映真实距离
+from sklearn.manifold import MDS
+mds = MDS(n_components=2, dissimilarity='precomputed', random_state=42, normalized_stress='auto')
+coords = mds.fit_transform(dist_matrix.astype(float))
+pos_x = coords[:, 0]
+pos_y = coords[:, 1]
+pad = max(pos_x.max() - pos_x.min(), pos_y.max() - pos_y.min()) * 0.15
+ax2.set_xlim(pos_x.min() - pad, pos_x.max() + pad)
+ax2.set_ylim(pos_y.min() - pad, pos_y.max() + pad)
 
 for k in range(N):
     ax2.scatter(pos_x[k], pos_y[k], s=200, c='#2E86AB', zorder=5, edgecolors='white', linewidth=1.5)
     ax2.annotate(communities[k], (pos_x[k], pos_y[k]), textcoords="offset points",
-                xytext=(0, 12), ha='center', fontsize=12, fontweight='bold')
+                xytext=(0, 10), ha='center', fontsize=12, fontweight='bold')
 
-# 标注站点
 for idx, sz in station_info:
     color = {1: '#F18F01', 2: '#A23B72', 3: '#C1121F'}[sz]
     marker = {1: 's', 2: '^', 3: 'D'}[sz]
     ax2.scatter(pos_x[idx], pos_y[idx], s=400, c=color, marker=marker, zorder=6,
                edgecolors='black', linewidth=2)
     ax2.annotate(f'{size_names[sz]}站', (pos_x[idx], pos_y[idx]),
-                textcoords="offset points", xytext=(0, -18), ha='center', fontsize=9, color=color)
+                textcoords="offset points", xytext=(0, -16), ha='center', fontsize=9, color=color)
 
-# 绘制覆盖关系
 for k in range(N):
     si = details['assignment'].get(k)
     if si is not None and si != k:
         ax2.plot([pos_x[k], pos_x[si]], [pos_y[k], pos_y[si]], 'gray', alpha=0.3, linewidth=1, zorder=1)
 
-ax2.set_xlim(-6, 6)
-ax2.set_ylim(-6, 6)
 ax2.set_aspect('equal')
 ax2.axis('off')
-ax2.set_title('服务站选址与覆盖关系', fontsize=14)
+ax2.set_title('服务站选址与覆盖关系（MDS距离投影）', fontsize=14)
 
 plt.tight_layout()
 plt.savefig('figures/问题2_选址优化结果.png', dpi=300, bbox_inches='tight')

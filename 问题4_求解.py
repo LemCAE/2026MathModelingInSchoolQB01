@@ -134,11 +134,66 @@ def compute_constrained_demand(S5, H5, D5):
     return constrained_demand, constrained_demand_by_type
 
 # ============================================================
-# Q2: GA选址优化（简化版，复用核心逻辑）
+# Q2: GA选址优化（满意度驱动不动点迭代分配）
 # ============================================================
+def assign_by_satisfaction_q4(station_sizes, constrained_demand, elderly_total):
+    """满意度驱动分配（不动点迭代求解S2-利用率循环）"""
+    if len(station_sizes) == 0:
+        return {}, {}, {}, np.zeros(N), 0.0
+
+    station_cap = {idx: monthly_capacity_arr[sz - 1] for idx, sz in station_sizes}
+    comm_monthly_total = constrained_demand.sum(axis=1)
+
+    S2_values = {si: 1.0 for si, _ in station_sizes}
+    prev_assignment = {}
+
+    for _ in range(30):
+        assignment = {}
+        for k in range(N):
+            best_si = None; best_s = -1.0
+            for si, _ in station_sizes:
+                d = dist_matrix[k, si]
+                if d > SERVICE_RADIUS: continue
+                s = 0.2 * calc_distance_satisfaction(d) + 0.3 * S2_values[si] + 0.5 * 1.0
+                if s > best_s: best_s = s; best_si = si
+            if best_si is not None:
+                assignment[k] = best_si
+
+        station_effective = {si: 0.0 for si, _ in station_sizes}
+        S_full = np.zeros(N)
+        for k, si in assignment.items():
+            d = dist_matrix[k, si]
+            s = np.clip(0.2 * calc_distance_satisfaction(d) + 0.3 * S2_values[si] + 0.5 * 1.0, 0.6, 1.0)
+            S_full[k] = s
+            station_effective[si] += comm_monthly_total[k] * s
+
+        new_S2 = {}
+        for si, _ in station_sizes:
+            util = station_effective[si] / station_cap[si] if station_cap[si] > 0 else 0.0
+            new_S2[si] = calc_utilization_satisfaction(util)
+
+        if assignment == prev_assignment: break
+        prev_assignment = assignment.copy()
+        S2_values = new_S2.copy()
+
+    community_sat = np.zeros(N)
+    covered_elderly = 0.0
+    for k in range(N):
+        si = assignment.get(k)
+        if si is not None:
+            d = dist_matrix[k, si]
+            s = np.clip(0.2 * calc_distance_satisfaction(d) + 0.3 * new_S2[si] + 0.5 * 1.0, 0.6, 1.0)
+            community_sat[k] = s
+            covered_elderly += elderly_total[k]
+
+    station_util = {}
+    for si, _ in station_sizes:
+        station_util[si] = station_effective[si] / station_cap[si] if station_cap[si] > 0 else 0.0
+
+    return assignment, station_effective, station_util, community_sat, covered_elderly
+
 def evaluate_q2_fitness(chromosome, constrained_demand, elderly_total, budget, daily_op_cost):
-    total_cost = 0
-    station_sizes = []
+    total_cost = 0; station_sizes = []
     for k in range(N):
         sz = chromosome[k]
         if sz > 0:
@@ -148,64 +203,26 @@ def evaluate_q2_fitness(chromosome, constrained_demand, elderly_total, budget, d
     if total_cost > budget or len(station_sizes) == 0:
         return -10.0, 0.0, 0.0, total_cost, 0, {}
 
-    station_cap = {idx: monthly_capacity_arr[sz - 1] for idx, sz in station_sizes}
+    assignment, station_load, station_util, community_sat, covered = \
+        assign_by_satisfaction_q4(station_sizes, constrained_demand, elderly_total)
 
-    # 分配
-    assignment = {}
-    for k in range(N):
-        candidates = [(dist_matrix[k, si], si) for si, _ in station_sizes if dist_matrix[k, si] <= SERVICE_RADIUS]
-        if candidates:
-            assignment[k] = min(candidates)[1]
+    if len(assignment) == 0:
+        return -5.0, 0.0, 0.0, total_cost, len(station_sizes), {}
 
-    # 迭代
-    for _ in range(5):
-        changed = False
-        station_load = {si: 0.0 for si, _ in station_sizes}
-        for k, si in assignment.items():
-            station_load[si] += constrained_demand[k, :].sum()
-        station_util = {si: min(station_load.get(si, 0) / cap, 1.5) for si, cap in station_cap.items()}
-
-        for k in range(N):
-            best_si = assignment.get(k)
-            best_s = 0
-            for si, _ in station_sizes:
-                d = dist_matrix[k, si]
-                if d > SERVICE_RADIUS: continue
-                s = 0.2 * calc_distance_satisfaction(d) + 0.3 * calc_utilization_satisfaction(station_util[si]) + 0.5
-                if s > best_s: best_s = s; best_si = si
-            if best_si is not None and best_si != assignment.get(k):
-                assignment[k] = best_si; changed = True
-        if not changed: break
-
-    station_load = {si: 0.0 for si, _ in station_sizes}
-    for k, si in assignment.items():
-        station_load[si] += constrained_demand[k, :].sum()
-    station_util = {si: min(station_load.get(si, 0) / cap, 1.5) for si, cap in station_cap.items()}
-
-    community_sat = np.zeros(N)
-    covered_elderly = 0.0
-    for k in range(N):
-        si = assignment.get(k)
-        if si is not None:
-            d = dist_matrix[k, si]; util = station_util[si]
-            s = 0.2 * calc_distance_satisfaction(d) + 0.3 * calc_utilization_satisfaction(util) + 0.5
-            community_sat[k] = s
-            cap_ratio = min(1.0, station_cap[si] / max(1, station_load[si]))
-            covered_elderly += elderly_total[k] * cap_ratio
-
-    coverage = covered_elderly / elderly_total.sum()
-    covered_indices = [k for k in range(N) if assignment.get(k) is not None]
-    avg_sat = np.mean(community_sat[covered_indices]) if covered_indices else 0.0
+    total_elderly = np.sum(elderly_total)
+    coverage = covered / total_elderly if total_elderly > 0 else 0
+    covered_idx = list(assignment.keys())
+    avg_sat = np.mean(community_sat[covered_idx]) if covered_idx else 0.0
     fitness = 0.5 * coverage + 0.5 * avg_sat
 
     details = {'assignment': assignment, 'satisfaction': community_sat,
                'coverage_rate': coverage, 'avg_satisfaction': avg_sat,
                'station_util': station_util, 'station_load': station_load,
                'total_cost': total_cost, 'num_stations': len(station_sizes),
-               'station_sizes': station_sizes, 'covered': len(covered_indices)}
+               'station_sizes': station_sizes, 'covered': len(covered_idx)}
     return fitness, coverage, avg_sat, total_cost, len(station_sizes), details
 
-def run_ga(constrained_demand, elderly_total, budget, daily_op_cost, pop_size=80, gens=300):
+def run_ga(constrained_demand, elderly_total, budget, daily_op_cost, pop_size=100, gens=400):
     def create_ind():
         ind = np.zeros(N, dtype=int)
         n_s = np.random.randint(2, 6)
@@ -222,6 +239,7 @@ def run_ga(constrained_demand, elderly_total, budget, daily_op_cost, pop_size=80
 
     np.random.seed(42)
     pop = [create_ind() for _ in range(pop_size)]
+    best_f = -np.inf; best_ind = None
 
     for gen in range(gens):
         results = []
@@ -229,11 +247,17 @@ def run_ga(constrained_demand, elderly_total, budget, daily_op_cost, pop_size=80
             fit, cov, sat, cost, ns, det = evaluate_q2_fitness(ind, constrained_demand, elderly_total, budget, daily_op_cost)
             results.append((fit, cov, sat, cost, ns, det, ind))
         results.sort(key=lambda x: x[0], reverse=True)
+        if results[0][0] > best_f:
+            best_f = results[0][0]; best_ind = results[0][6].copy()
         elites = [r[6].copy() for r in results[:5]]
         new_pop = elites.copy()
         while len(new_pop) < pop_size:
-            p1 = results[np.random.randint(0, pop_size // 2)][6]
-            p2 = results[np.random.randint(0, pop_size // 2)][6]
+            t1 = results[np.random.randint(0, pop_size // 2)]
+            t2 = results[np.random.randint(0, pop_size // 2)]
+            p1 = t1[6] if t1[0] > t2[0] else t2[6]
+            t1 = results[np.random.randint(0, pop_size // 2)]
+            t2 = results[np.random.randint(0, pop_size // 2)]
+            p2 = t1[6] if t1[0] > t2[0] else t2[6]
             c1, c2 = p1.copy(), p2.copy()
             mask = np.random.random(N) < 0.5
             c1[mask], c2[mask] = p2[mask].copy(), p1[mask].copy()
@@ -243,7 +267,6 @@ def run_ga(constrained_demand, elderly_total, budget, daily_op_cost, pop_size=80
             if np.random.random() < 0.15:
                 k = np.random.randint(N)
                 opts = [0, 1, 2, 3]; opts.remove(c2[k]); c2[k] = np.random.choice(opts)
-            # Repair
             for c in [c1, c2]:
                 cost_c = sum(build_costs[c[k] - 1] for k in range(N) if c[k] > 0)
                 while cost_c > budget:
@@ -256,8 +279,23 @@ def run_ga(constrained_demand, elderly_total, budget, daily_op_cost, pop_size=80
             if len(new_pop) < pop_size: new_pop.append(c2)
         pop = new_pop[:pop_size]
 
-    best = max(pop, key=lambda ind: evaluate_q2_fitness(ind, constrained_demand, elderly_total, budget, daily_op_cost)[0])
-    return evaluate_q2_fitness(best, constrained_demand, elderly_total, budget, daily_op_cost)
+    # 局部搜索精化
+    improved = True; ls_rounds = 0
+    while improved and ls_rounds < 10:
+        improved = False; ls_rounds += 1
+        for i in range(N):
+            orig_val = best_ind[i]
+            for new_val in range(4):
+                if new_val == orig_val: continue
+                test = best_ind.copy(); test[i] = new_val
+                tc = sum(build_costs[test[k]-1] for k in range(N) if test[k]>0)
+                if tc > budget: continue
+                tf, _, _, _, _, _ = evaluate_q2_fitness(test, constrained_demand, elderly_total, budget, daily_op_cost)
+                if tf > best_f:
+                    best_f = tf; best_ind = test.copy(); improved = True; break
+            if improved: break
+
+    return evaluate_q2_fitness(best_ind, constrained_demand, elderly_total, budget, daily_op_cost)
 
 # ============================================================
 # Q3: 定价优化（简化版）
@@ -337,16 +375,18 @@ def optimize_pricing_for_station(station_idx, station_size, assigned, constraine
 # ============================================================
 # 场景定义
 # ============================================================
+# 题目Q4.1要求三个参数变化场景（分号分隔）：
+# 场景1：老人增长率8%、自理→半失能5.5%、半失能→失能9.5%（三项组合）
+# 场景2：日固定管理成本+20%
+# 场景3：总建设预算调整为140万元
 scenarios = {
     '基准方案': {'d': 0.05, 'r': 0.07, 'alpha': 0.045, 'beta': 0.10,
                 'op_cost_mult': 1.0, 'budget': 120},
-    '场景A：老人增长率8%': {'d': 0.05, 'r': 0.08, 'alpha': 0.045, 'beta': 0.10,
-                       'op_cost_mult': 1.0, 'budget': 120},
-    '场景B：转移概率调整': {'d': 0.05, 'r': 0.07, 'alpha': 0.055, 'beta': 0.095,
-                       'op_cost_mult': 1.0, 'budget': 120},
-    '场景C：日管理成本+20%': {'d': 0.05, 'r': 0.07, 'alpha': 0.045, 'beta': 0.10,
-                       'op_cost_mult': 1.2, 'budget': 120},
-    '场景D：预算140万': {'d': 0.05, 'r': 0.07, 'alpha': 0.045, 'beta': 0.10,
+    '场景1：老人增长率+转移率调整': {'d': 0.05, 'r': 0.08, 'alpha': 0.055, 'beta': 0.095,
+                              'op_cost_mult': 1.0, 'budget': 120},
+    '场景2：日管理成本+20%': {'d': 0.05, 'r': 0.07, 'alpha': 0.045, 'beta': 0.10,
+                          'op_cost_mult': 1.2, 'budget': 120},
+    '场景3：预算140万': {'d': 0.05, 'r': 0.07, 'alpha': 0.045, 'beta': 0.10,
                        'op_cost_mult': 1.0, 'budget': 140},
 }
 
@@ -378,8 +418,7 @@ for scenario_name, params in scenarios.items():
     budget_s = params['budget']
 
     fit, cov, avg_sat, cost, n_stations, details = run_ga(
-        constrained_demand_s, elderly_total_s, budget_s, daily_op_cost_s,
-        pop_size=80, gens=250
+        constrained_demand_s, elderly_total_s, budget_s, daily_op_cost_s
     )
 
     print(f"  选址结果: {n_stations}个站点, 成本={cost:.0f}万, 覆盖率={cov*100:.1f}%, 满意度={avg_sat:.4f}")
@@ -500,7 +539,7 @@ ax1_twin.plot(x_s, sat_q2_vals, 'o-', color='#C1121F', linewidth=2.5, markersize
 ax1_twin.plot(x_s, sat_q3_vals, 's--', color='#F18F01', linewidth=2.5, markersize=10, label='满意度(Q3)')
 
 ax1.set_xticks(x_s)
-short_labels = ['基准', '场景A\n增长率', '场景B\n转移率', '场景C\n成本+20%', '场景D\n预算140']
+short_labels = ['基准', '场景1\n增长率+转移', '场景2\n成本+20%', '场景3\n预算140']
 ax1.set_xticklabels(short_labels, fontsize=8)
 ax1.set_ylabel('覆盖率 (%)', fontsize=12, color='#2E86AB')
 ax1_twin.set_ylabel('满意度', fontsize=12, color='#C1121F')
@@ -571,7 +610,7 @@ for i, sname in enumerate(scenario_names[1:], 1):
         (r['total_subsidy'] / base['total_subsidy'] - 1) * 100 if base['total_subsidy'] > 0 else 0,
         (r['total_profit'] / base['total_profit'] - 1) * 100 if base['total_profit'] != 0 else 0,
     ]
-    short_sname = ['A:增长率', 'B:转移率', 'C:成本+20%', 'D:预算140'][i-1]
+    short_sname = ['场景1:增长率+转移', '场景2:成本+20%', '场景3:预算140'][i-1]
     ax2.plot(range(n_metrics), changes, 'o-', linewidth=2, markersize=8, label=short_sname)
 
 ax2.set_xticks(range(n_metrics))

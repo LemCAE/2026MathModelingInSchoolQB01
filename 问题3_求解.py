@@ -209,8 +209,8 @@ def optimize_station_pricing(station_idx, station_size, assigned_communities):
         objective,
         bounds,
         constraints=(nlc_profit_upper, nlc_profit_lower, nlc_sat),
-        maxiter=800,
-        popsize=40,
+        maxiter=1500,
+        popsize=50,
         seed=42,
         polish=True,
         disp=False
@@ -276,42 +276,41 @@ for station_idx, station_size in station_config:
     total_monthly_subsidy = 0.0
     effective_demand_total = 0.0
 
+    # S2：基于站点的实际利用率（来自Q2不动点迭代结果）
+    # Q2已通过不动点迭代求解了S2-利用率循环，Q3的定价优化在DE中使用近似S2进行寻优，
+    # 此处基于DE最优价格重新精确计算S2
+    cap_t = monthly_capacity_arr[sz - 1]
+    raw_load = sum(constrained_demand[k, :].sum() for k in assigned)
+    station_S2 = calc_utilization_satisfaction(min(raw_load / cap_t, 1.0) if cap_t > 0 else 0.1)
+
+    for _ in range(30):
+        total_eff = 0.0
+        for kk in assigned:
+            kk_d = constrained_demand[kk, :]
+            kk_tot = kk_d.sum()
+            kk_S1 = calc_distance_satisfaction(dist_matrix[kk, station_idx])
+            kk_ratios = prices / service_prices_base
+            kk_S3_per = np.array([calc_price_satisfaction(pr) for pr in kk_ratios])
+            kk_wS3 = np.sum(kk_d * kk_S3_per) / kk_tot if kk_tot > 0 else 1.0
+            kk_S = np.clip(0.2 * kk_S1 + 0.3 * station_S2 + 0.5 * kk_wS3, 0.6, 1.0)
+            total_eff += kk_tot * kk_S
+        util = total_eff / cap_t if cap_t > 0 else 0.0
+        S2_new = calc_utilization_satisfaction(min(util, 1.0))
+        if abs(S2_new - station_S2) < 0.001:
+            break
+        station_S2 = S2_new
+
+    # 基于精确S2计算满意度和财务
     for k in assigned:
         d = dist_matrix[k, station_idx]
         S1 = calc_distance_satisfaction(d)
-
-        # 计算S3（按各服务需求加权）
         k_demand = constrained_demand[k, :]
         price_ratios = prices / service_prices_base
         S3_per_service = np.array([calc_price_satisfaction(pr) for pr in price_ratios])
-
         total_d = k_demand.sum()
         weighted_S3 = np.sum(k_demand * S3_per_service) / total_d if total_d > 0 else 1.0
 
-        # S2：使用Q2的利用率（≈0.85-1.0范围）
-        # 对于定价优化，利用率会因为需求变化而改变，先近似
-        # 使用迭代计算S2
-        S2 = 0.85  # 初始估计
-
-        for _ in range(10):
-            S_k = 0.2 * S1 + 0.3 * S2 + 0.5 * weighted_S3
-            S_k = np.clip(S_k, 0.6, 1.0)
-            # 简化的利用率更新（收敛快）
-            effective_ratio = S_k
-            if effective_ratio < 0.70:
-                S2_new = calc_utilization_satisfaction(0.5)
-            elif effective_ratio < 0.85:
-                S2_new = calc_utilization_satisfaction(0.65)
-            elif effective_ratio < 0.95:
-                S2_new = calc_utilization_satisfaction(0.80)
-            else:
-                S2_new = calc_utilization_satisfaction(0.90)
-            if abs(S2_new - S2) < 0.001:
-                S2 = S2_new
-                break
-            S2 = S2_new
-
-        S_k = np.clip(0.2 * S1 + 0.3 * S2 + 0.5 * weighted_S3, 0.6, 1.0)
+        S_k = np.clip(0.2 * S1 + 0.3 * station_S2 + 0.5 * weighted_S3, 0.6, 1.0)
         community_satisfaction_q3[k] = S_k
         community_price_sat[k] = weighted_S3
 
@@ -331,6 +330,27 @@ for station_idx, station_size in station_config:
     annual_direct_cost = total_monthly_direct_cost * 12
     annual_profit = annual_revenue + annual_subsidy - annual_direct_cost - op_cost_annual - dep_annual
     profit_rate = annual_profit / fixed_cost * 100
+
+    # 后修正：若利润率为负，按比例上调价格至保本线
+    if profit_rate < 0:
+        scale = 1.0 + (-annual_profit + 1) / (annual_revenue + annual_subsidy) if (annual_revenue + annual_subsidy) > 0 else 1.0
+        prices[:5] = np.minimum(prices[:5] * scale, service_prices_base[:5] * 1.3)
+        # 重新核算
+        total_monthly_revenue2 = 0; total_monthly_direct_cost2 = 0; total_monthly_subsidy2 = 0
+        for k in assigned:
+            k_demand = constrained_demand[k, :]
+            S_k2 = np.clip(0.2 * calc_distance_satisfaction(dist_matrix[k, station_idx]) + 0.3 * station_S2 + 0.5 * community_price_sat[k], 0.6, 1.0)
+            for s_idx in range(6):
+                effective2 = k_demand[s_idx] * S_k2
+                total_monthly_revenue2 += effective2 * prices[s_idx]
+                total_monthly_direct_cost2 += effective2 * service_costs_base[s_idx]
+                if s_idx < 5: total_monthly_subsidy2 += effective2 * 2
+        monthly_subsidy2 = min(total_monthly_subsidy2, daily_subsidy_caps[sz] * 30)
+        annual_revenue = total_monthly_revenue2 * 12
+        annual_subsidy = monthly_subsidy2 * 12
+        annual_direct_cost = total_monthly_direct_cost2 * 12
+        annual_profit = annual_revenue + annual_subsidy - annual_direct_cost - op_cost_annual - dep_annual
+        profit_rate = annual_profit / fixed_cost * 100
 
     station_profit_data[station_idx] = {
         'annual_revenue': annual_revenue,

@@ -1,0 +1,684 @@
+=== results/问题1_详细结果.txt ===
+问题1：未来五年老人数量与服务需求量预测 - 详细结果
+======================================================================
+
+1.1 人口递推预测模型参数：
+  自然死亡率 d = 5.0%
+  新增老人率 r = 7.000000000000001%
+  自理→半失能 α = 4.5%
+  半失能→失能 β = 10.0%
+
+
+当前：
+  小区       自理      半失能       失能       合计
+   A      496      152       64      712
+   B      408      136       64      608
+   C      632      208       80      920
+   D      368      120       56      544
+   E      536      176       72      784
+   F      328      104       40      472
+   G      592      192       80      864
+   H      392      128       48      568
+   I      504      168       64      736
+   J      456      144       56      656
+
+第1年末：
+  小区       自理      半失能       失能       合计
+   A      500      151       75      726
+   B      413      134       74      621
+   C      638      205       96      939
+   D      372      118       65      555
+   E      541      173       85      799
+   F      331      103       48      482
+   G      598      189       94      881
+   H      395      126       58      579
+   I      509      165       77      751
+   J      460      143       67      670
+
+第2年末：
+  小区       自理      半失能       失能       合计
+   A      504      151       86      741
+   B      418      132       83      633
+   C      644      202      110      956
+   D      376      117       73      566
+   E      547      171       97      815
+   F      334      102       55      491
+   G      604      188      108      900
+   H      399      125       67      591
+   I      514      163       89      766
+   J      464      142       77      683
+
+第3年末：
+  小区       自理      半失能       失能       合计
+   A      509      150       96      755
+   B      423      131       91      645
+   C      652      201      124      977
+   D      381      116       80      577
+   E      553      170      109      832
+   F      337      102       62      501
+   G      611      186      120      917
+   H      404      124       75      603
+   I      520      161      100      781
+   J      469      141       87      697
+
+第4年末：
+  小区       自理      半失能       失能       合计
+   A      515      150      105      770
+   B      429      130       99      658
+   C      659      199      137      995
+   D      386      116       87      589
+   E      560      169      119      848
+   F      341      101       69      511
+   G      618      185      132      935
+   H      408      123       83      614
+   I      526      160      110      796
+   J      474      140       96      710
+
+第5年末：
+  小区       自理      半失能       失能       合计
+   A      521      151      114      786
+   B      436      129      106      671
+   C      668      199      149     1016
+   D      391      115       94      600
+   E      568      168      130      866
+   F      345      101       75      521
+   G      626      185      143      954
+   H      414      123       91      628
+   I      533      159      120      812
+   J      480      140      104      724
+
+
+1.2 第5年末理论服务需求（次/月）：
+  小区       助餐     日间照料     上门护理     康复理疗       助浴     紧急救助       合计
+   A    12824     8336     2275     2331      758      572    27096
+   B    11025     7210     2053     2027      684      514    23513
+   C    16605    10809     2981     3025      994      746    35160
+   D     9851     6435     1817     1807      606      455    20971
+   E    14165     9230     2565     2586      855      642    30043
+   F     8502     5525     1506     1544      502      378    17958
+   G    15605    10167     2821     2848      940      707    33089
+   H    10243     6662     1827     1863      609      457    21661
+   I    13291     8655     2393     2423      798      599    28159
+   J    11816     7679     2094     2146      698      525    24959
+
+
+1.3 第5年末约束后服务需求（次/月）：
+   A    12480     7993     2047     2216      644      572    25952
+   B    10364     6655     1734     1920      578      407    21659
+   C    16456    10660     2832     3025      994      746    34713
+   D     9058     5735     1421     1619      512      362    18707
+   E    13776     8971     2306     2457      725      642    28877
+   F     7573     4772     1105     1293      427      303    15474
+   G    15320     9882     2678     2706      940      707    32233
+   H     9452     6085     1431     1681      518      367    19534
+   I    12812     8296     2154     2303      678      479    26722
+   J    11155     7262     1885     2042      594      421    23359
+
+
+=== results/问题2_详细结果.txt ===
+问题2：服务站选址与规模优化 - 详细结果
+======================================================================
+
+优化算法：遗传算法 (GA)
+种群大小：100，迭代代数：400
+交叉概率：0.8，变异概率：0.15
+
+最优适应度：0.9443
+建设总成本：109 万元
+站点数量：3
+服务覆盖率：100.00%
+平均满意度：0.8886
+
+算法时间复杂度分析：
+  - 每代适应度评估：O(P × K² × I)，P=100, K=10, I为迭代次数(≤5)
+  - 总复杂度：O(G × P × K²) ≈ 400 × 100 × 10² ≈ 4×10⁶
+  - 实际运行时间：9.6 秒
+
+模型局限性（至少3点）：
+1. 假设老人只选择满意度最高的服务站，未考虑老人偏好的异质性和随机性
+2. 未考虑服务站间的协同效应和资源共享可能性
+3. 静态优化未考虑未来人口动态变化对选址方案的长期影响
+4. 满意度模型为分段线性函数，未考虑更复杂的非线性交互效应
+
+改进方向：
+1. 引入随机效用模型(Logit choice model)描述老人服务选择行为
+2. 构建多期动态规划模型，考虑分期建设策略
+3. 引入鲁棒优化处理人口预测的不确定性
+
+
+=== results/问题3_详细结果.txt ===
+问题3：服务定价与政府补贴优化 - 详细结果
+======================================================================
+
+优化方法：差分进化算法 (Differential Evolution)
+
+站点 B (中型)：
+  助餐: 8.82元 (基准10元, 溢价-11.8%)
+  日间照料: 17.22元 (基准20元, 溢价-13.9%)
+  上门护理: 25.44元 (基准30元, 溢价-15.2%)
+  康复理疗: 22.63元 (基准28元, 溢价-19.2%)
+  助浴: 22.77元 (基准25元, 溢价-8.9%)
+  紧急救助: 0.00元 (基准0元, 溢价+0.0%)
+  年利润: 7.17万元
+  利润率: 6.05%
+
+站点 D (中型)：
+  助餐: 8.72元 (基准10元, 溢价-12.8%)
+  日间照料: 17.47元 (基准20元, 溢价-12.6%)
+  上门护理: 22.89元 (基准30元, 溢价-23.7%)
+  康复理疗: 25.13元 (基准28元, 溢价-10.2%)
+  助浴: 19.58元 (基准25元, 溢价-21.7%)
+  紧急救助: 0.00元 (基准0元, 溢价+0.0%)
+  年利润: 1.01万元
+  利润率: 0.86%
+
+站点 G (大型)：
+  助餐: 8.37元 (基准10元, 溢价-16.3%)
+  日间照料: 16.55元 (基准20元, 溢价-17.3%)
+  上门护理: 28.09元 (基准30元, 溢价-6.4%)
+  康复理疗: 22.39元 (基准28元, 溢价-20.0%)
+  助浴: 23.81元 (基准25元, 溢价-4.8%)
+  紧急救助: 0.00元 (基准0元, 溢价+0.0%)
+  年利润: 0.23万元
+  利润率: 0.14%
+
+
+3.3 服务可及性分析：
+定价与补贴对不同类型老人服务可及性的影响：
+
+1. 自理老人：服务消费占收入比例较低(<15%)，定价变化对其可及性影响较小
+   即使在上限价格下仍能负担大部分基础服务
+
+2. 半失能老人：服务需求显著增加，消费占收入比例约15-25%
+   定价优化和政府补贴对维持其服务可及性至关重要
+
+3. 失能老人：服务需求最高，理论消费占收入25-35%
+   最依赖政府补贴和合理定价来保障服务可及性
+   若失去补贴或价格过高，将被迫削减必需服务
+
+4. 政府补贴的2元/人次有效降低了实际服务价格，特别是对高频服务(助餐)
+   补贴上限对大型站点可能构成约束，限制了对高需求社区的支持力度
+
+
+=== results/问题4_详细结果.txt ===
+问题4：灵敏度分析与方案比较 - 详细结果
+======================================================================
+
+
+基准方案：
+  第5年末总老人数: 7578
+  日需求: 8241 人次
+  站点数: 3, 配置: 中型, 中型, 大型
+  建设成本: 109万
+  覆盖率: 100.0%
+  Q2满意度: 0.8886
+  Q3满意度: 0.9420
+  年补贴: 223.2万
+  年利润: 15.8万
+
+场景1：老人增长率+转移率调整：
+  第5年末总老人数: 7957
+  日需求: 8704 人次
+  站点数: 5, 配置: 小型, 小型, 中型, 中型, 小型
+  建设成本: 118万
+  覆盖率: 100.0%
+  Q2满意度: 0.8698
+  Q3满意度: 0.9490
+  年补贴: 237.6万
+  年利润: 21.4万
+
+场景2：日管理成本+20%：
+  第5年末总老人数: 7578
+  日需求: 8241 人次
+  站点数: 3, 配置: 中型, 中型, 大型
+  建设成本: 109万
+  覆盖率: 100.0%
+  Q2满意度: 0.8886
+  Q3满意度: 0.9420
+  年补贴: 223.2万
+  年利润: 13.0万
+
+场景3：预算140万：
+  第5年末总老人数: 7578
+  日需求: 8241 人次
+  站点数: 5, 配置: 中型, 小型, 中型, 小型, 小型
+  建设成本: 118万
+  覆盖率: 100.0%
+  Q2满意度: 0.8878
+  Q3满意度: 0.9460
+  年补贴: 237.6万
+  年利润: 16.3万
+
+
+4.3 模型在实际推广中的不确定因素与应对策略：
+
+1. 人口老龄化的非线性加速：当前模型假设线性增长率，但实际可能因
+   政策变化（如延迟退休）、迁移等因素呈非线性变化。
+   应对：引入情景分析方法，考虑高/中/低三种人口增长情景。
+
+2. 土地使用与规划审批的不确定性：服务站选址可能受限于土地用途管制、
+   社区反对、规划调整等因素，最优选址可能无法落地。
+   应对：提供备选选址方案列表，增加选址的灵活性和鲁棒性。
+
+3. 劳动力供给与成本波动：护理人员短缺和工资上涨可能显著改变
+   运营成本结构，影响服务站的财务可持续性。
+   应对：在成本模型中引入劳动力成本弹性系数，定期更新。
+
+4. 技术替代效应：远程医疗、智能养老设备等技术进步可能改变
+   服务需求结构，减少对某些现场服务的依赖。
+   应对：建立动态调整机制，根据技术发展调整服务组合。
+
+5. 政策补贴的可持续性：政府补贴的持续性和规模受财政状况影响，
+   长期依赖补贴的模式存在政策风险。
+   应对：设计渐进式补贴退出机制，逐步提高服务定价市场化程度。
+
+
+=== 问题1_求解.py (top 80 lines) ===
+"""
+问题1：未来五年老人数量与服务需求量预测
+- 1.1 马尔可夫状态转移递推模型预测各类老人数量
+- 1.2 预测第5年末各小区各项服务理论月需求次数
+- 1.3 考虑消费约束的实际服务需求预测
+"""
+import numpy as np
+import pandas as pd
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+from matplotlib.ticker import MaxNLocator
+import warnings
+warnings.filterwarnings('ignore', category=UserWarning, module='matplotlib')
+
+plt.rcParams['font.sans-serif'] = ['SimHei', 'DejaVu Sans', 'Arial Unicode MS', 'Microsoft YaHei', 'Arial']
+plt.rcParams['axes.unicode_minus'] = False
+plt.rcParams['font.size'] = 10
+plt.rcParams['axes.linewidth'] = 1.5
+plt.rcParams['xtick.major.width'] = 1.5
+plt.rcParams['ytick.major.width'] = 1.5
+plt.rcParams['lines.linewidth'] = 2
+
+# ============================================================
+# 数据加载
+# ============================================================
+communities = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J']
+N = len(communities)
+
+# 附件1：小区基础数据
+pop_data = {
+    'A': {'total': 3200, 'elderly': 712, 'self_care': 496, 'semi': 152, 'disabled': 64, 'income': 3400},
+    'B': {'total': 2800, 'elderly': 608, 'self_care': 408, 'semi': 136, 'disabled': 64, 'income': 3100},
+    'C': {'total': 4100, 'elderly': 920, 'self_care': 632, 'semi': 208, 'disabled': 80, 'income': 3800},
+    'D': {'total': 2500, 'elderly': 544, 'self_care': 368, 'semi': 120, 'disabled': 56, 'income': 2900},
+    'E': {'total': 3600, 'elderly': 784, 'self_care': 536, 'semi': 176, 'disabled': 72, 'income': 3500},
+    'F': {'total': 2200, 'elderly': 472, 'self_care': 328, 'semi': 104, 'disabled': 40, 'income': 2700},
+    'G': {'total': 3900, 'elderly': 864, 'self_care': 592, 'semi': 192, 'disabled': 80, 'income': 3600},
+    'H': {'total': 2600, 'elderly': 568, 'self_care': 392, 'semi': 128, 'disabled': 48, 'income': 3000},
+    'I': {'total': 3400, 'elderly': 736, 'self_care': 504, 'semi': 168, 'disabled': 64, 'income': 3300},
+    'J': {'total': 3000, 'elderly': 656, 'self_care': 456, 'semi': 144, 'disabled': 56, 'income': 3200},
+}
+
+# 附件2：服务需求数据
+services = ['助餐', '日间照料', '上门护理', '康复理疗', '助浴', '紧急救助']
+# 每位老人月均服务需求次数 [self_care, semi, disabled]
+demand_rates = np.array([
+    [14, 20, 22],   # 助餐
+    [8, 14, 18],    # 日间照料
+    [0, 6, 12],     # 上门护理
+    [2, 4, 6],      # 康复理疗
+    [0, 2, 4],      # 助浴
+    [0.15, 1, 3],   # 紧急救助
+])
+
+# 服务营收与支出
+service_prices = np.array([10, 20, 30, 28, 25, 0])    # 营收单价
+service_costs = np.array([8, 16, 24, 23, 20, 8])       # 直接支出
+
+# 月服务消费上限（占月收入比例）
+consumption_caps = np.array([0.20, 0.25, 0.30])  # 自理, 半失能, 失能
+
+# 转移概率参数
+d = 0.05      # 年均自然死亡率
+r_new = 0.07  # 年均新增老人比例
+alpha = 0.045  # 自理→半失能
+beta = 0.10   # 半失能→失能
+
+print("=" * 70)
+print("问题1：未来五年老人数量与服务需求量预测")
+print("=" * 70)
+
+# ============================================================
+# 1.1 人口递推预测模型
+# ============================================================
+print("\n" + "=" * 70)
+print("1.1 未来五年各类老人数量递推预测")
+print("=" * 70)
+
+# 初始化：t=0 当前数据
+
+--- Key sections from 问题1_求解.py ---
+  L100: total_t = S + H + D
+  L101: S_next = (1 - d) * (1 - alpha) * S + r_new * total_t
+  L102: H_next = (1 - d) * alpha * S + (1 - d) * (1 - beta) * H
+  L103: D_next = (1 - d) * beta * H + (1 - d) * D
+  L104: S, H, D = S_next, H_next, D_next
+  L233: total_t = int(round(np.sum(theoretical_demand[k, :])))
+
+=== 问题2_求解.py (top 80 lines) ===
+"""
+问题2：服务站选址与规模优化
+- 多目标0-1整数规划设施选址模型
+- 使用遗传算法(GA)求解
+- 目标：在预算≤120万约束下，最大化服务覆盖率和服务满意度
+"""
+import numpy as np
+import pandas as pd
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+from matplotlib.ticker import MaxNLocator
+import warnings
+import time
+from multiprocessing import Pool, cpu_count
+from functools import partial
+warnings.filterwarnings('ignore', category=UserWarning, module='matplotlib')
+
+plt.rcParams['font.sans-serif'] = ['SimHei', 'DejaVu Sans', 'Arial Unicode MS', 'Microsoft YaHei', 'Arial']
+plt.rcParams['axes.unicode_minus'] = False
+plt.rcParams['font.size'] = 10
+plt.rcParams['axes.linewidth'] = 1.5
+plt.rcParams['xtick.major.width'] = 1.5
+plt.rcParams['ytick.major.width'] = 1.5
+plt.rcParams['lines.linewidth'] = 2
+
+# ============================================================
+# 加载Q1结果
+# ============================================================
+data = np.load('results/问题1_中间结果.npz', allow_pickle=True)
+S5 = data['S5']
+H5 = data['H5']
+D5 = data['D5']
+constrained_demand = data['constrained_demand']
+theoretical_demand = data['theoretical_demand']
+income = data['income']
+communities = list(data['communities'])
+services = list(data['services'])
+demand_rates = data['demand_rates']
+service_prices = data['service_prices']
+service_costs = data['service_costs']
+
+N = 10  # 小区数量
+elderly_total = S5 + H5 + D5  # [N]
+total_elderly_sum = np.sum(elderly_total)
+
+print("=" * 70)
+print("问题2：服务站选址与规模优化")
+print("=" * 70)
+print(f"\n第5年末总老人数：{int(total_elderly_sum)} 人")
+
+# ============================================================
+# 参数设置
+# ============================================================
+# 距离矩阵（米）
+dist_matrix = np.array([
+    [0, 600, 1200, 900, 1500, 1800, 1300, 700, 1100, 500],
+    [600, 0, 800, 500, 1100, 1400, 900, 400, 700, 300],
+    [1200, 800, 0, 700, 600, 900, 500, 900, 600, 700],
+    [900, 500, 700, 0, 800, 1100, 600, 300, 500, 400],
+    [1500, 1100, 600, 800, 0, 500, 400, 1000, 500, 800],
+    [1800, 1400, 900, 1100, 500, 0, 500, 1200, 700, 1100],
+    [1300, 900, 500, 600, 400, 500, 0, 800, 400, 600],
+    [700, 400, 900, 300, 1000, 1200, 800, 0, 600, 300],
+    [1100, 700, 600, 500, 500, 700, 400, 600, 0, 400],
+    [500, 300, 700, 400, 800, 1100, 600, 300, 400, 0],
+], dtype=float)
+
+# 服务站参数 [small, medium, large]
+build_costs = np.array([18, 32, 45])      # 万元
+daily_op_cost = np.array([2000, 3200, 4400])  # 元/日
+daily_capacity = np.array([1000, 2000, 3000])  # 人次/日
+monthly_capacity = daily_capacity * 30          # 人次/月
+depreciation_years = 20
+
+BUDGET = 120  # 万元
+SERVICE_RADIUS = 1000  # 米
+
+# 每日需求（月需求/30）
+daily_demand = constrained_demand.sum(axis=1) / 30  # [N]
+
+--- Key sections from 问题2_求解.py ---
+  L71: daily_capacity = np.array([1000, 2000, 3000])  # 人次/日
+  L72: monthly_capacity = daily_capacity * 30          # 人次/月
+  L75: BUDGET = 120  # 万元
+  L82: print(f"预算上限：{BUDGET} 万元")
+  L136: def assign_by_satisfaction(station_sizes, constrained_demand):
+  L149: station_cap = {}       # {si: monthly_capacity}
+  L152: station_cap[idx] = monthly_capacity[sz - 1]
+  L240: def evaluate_fitness(chromosome, constrained_demand, elderly_total):
+  L252: if total_cost > BUDGET:
+  L253: penalty = 1.0 + (total_cost - BUDGET) / BUDGET * 2.0
+  L301: while cost > BUDGET:
+  L341: while cost > BUDGET and attempts < max_attempts:
+  L355: POP_SIZE = 100
+  L363: population = [create_individual() for _ in range(POP_SIZE)]
+  L371: print(f"种群大小: {POP_SIZE}, 迭代代数: {GENERATIONS}")
+  L399: while len(new_population) < POP_SIZE:
+  L401: t1_idx = np.random.randint(0, POP_SIZE // 2)
+  L402: t2_idx = np.random.randint(0, POP_SIZE // 2)
+  L405: t1_idx = np.random.randint(0, POP_SIZE // 2)
+  L406: t2_idx = np.random.randint(0, POP_SIZE // 2)
+  L414: if len(new_population) < POP_SIZE:
+  L420: population = new_population[:POP_SIZE]
+  L443: print(f"\n建设成本：{total_cost:.0f} 万元（预算上限：{BUDGET}万元）")
+  L453: cap = monthly_capacity[sz - 1]
+  L687: '月容量(人次)': monthly_capacity[sz - 1],
+  L731: f.write(f"种群大小：{POP_SIZE}，迭代代数：{GENERATIONS}\n")
+  L739: f.write(f"  - 每代适应度评估：O(P × K² × I)，P={POP_SIZE}, K={N}, I为迭代次数(≤5)\n")
+  L740: f.write(f"  - 总复杂度：O(G × P × K²) ≈ {GENERATIONS} × {POP_SIZE} × {N}² ≈ 4×10⁶\n")
+
+=== 问题3_求解.py (top 80 lines) ===
+"""
+问题3：服务定价与政府补贴优化
+- 在Q2最优选址方案基础上，优化各服务站服务定价
+- 考虑政府补贴（2元/人次非紧急服务）、利润率约束(≤8%)
+- 目标：最大化老人满意度
+"""
+import numpy as np
+import pandas as pd
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+from scipy.optimize import differential_evolution, NonlinearConstraint
+import warnings
+warnings.filterwarnings('ignore', category=UserWarning, module='matplotlib')
+
+plt.rcParams['font.sans-serif'] = ['SimHei', 'DejaVu Sans', 'Arial Unicode MS', 'Microsoft YaHei', 'Arial']
+plt.rcParams['axes.unicode_minus'] = False
+plt.rcParams['font.size'] = 10
+plt.rcParams['axes.linewidth'] = 1.5
+plt.rcParams['xtick.major.width'] = 1.5
+plt.rcParams['ytick.major.width'] = 1.5
+plt.rcParams['lines.linewidth'] = 2
+
+# ============================================================
+# 加载数据
+# ============================================================
+data1 = np.load('results/问题1_中间结果.npz', allow_pickle=True)
+S5 = data1['S5']; H5 = data1['H5']; D5 = data1['D5']
+constrained_demand = data1['constrained_demand']
+theoretical_demand = data1['theoretical_demand']
+income = data1['income']
+communities = list(data1['communities'])
+services = list(data1['services'])
+demand_rates = data1['demand_rates']
+service_prices_base = data1['service_prices']
+service_costs_base = data1['service_costs']
+consumption_caps = data1['consumption_caps']
+
+data2 = np.load('results/问题2_最优方案.npz', allow_pickle=True)
+station_config = data2['station_sizes']  # [(idx, size), ...]
+assignment_dict = data2['assignment'].item()
+
+N = 10
+elderly_total = S5 + H5 + D5
+size_names = {1: '小型', 2: '中型', 3: '大型'}
+
+# 距离矩阵
+dist_matrix = np.array([
+    [0, 600, 1200, 900, 1500, 1800, 1300, 700, 1100, 500],
+    [600, 0, 800, 500, 1100, 1400, 900, 400, 700, 300],
+    [1200, 800, 0, 700, 600, 900, 500, 900, 600, 700],
+    [900, 500, 700, 0, 800, 1100, 600, 300, 500, 400],
+    [1500, 1100, 600, 800, 0, 500, 400, 1000, 500, 800],
+    [1800, 1400, 900, 1100, 500, 0, 500, 1200, 700, 1100],
+    [1300, 900, 500, 600, 400, 500, 0, 800, 400, 600],
+    [700, 400, 900, 300, 1000, 1200, 800, 0, 600, 300],
+    [1100, 700, 600, 500, 500, 700, 400, 600, 0, 400],
+    [500, 300, 700, 400, 800, 1100, 600, 300, 400, 0],
+], dtype=float)
+
+# 服务站参数
+build_costs = np.array([18, 32, 45])
+daily_op_cost = np.array([2000, 3200, 4400])
+daily_capacity_arr = np.array([1000, 2000, 3000])
+monthly_capacity_arr = daily_capacity_arr * 30
+daily_subsidy_caps = {1: 1000, 2: 1800, 3: 2600}
+depreciation_years = 20
+
+print("=" * 70)
+print("问题3：服务定价与政府补贴优化")
+print("=" * 70)
+
+# ============================================================
+# 满意度计算（复用Q2逻辑）
+# ============================================================
+def calc_distance_satisfaction(dist):
+    if dist <= 300: return 1.00
+    elif dist <= 500: return 0.90
+    elif dist <= 650: return 0.75
+    elif dist <= 1000: return 0.60
+
+--- Key sections from 问题3_求解.py ---
+  L11: from scipy.optimize import differential_evolution, NonlinearConstraint
+  L63: daily_capacity_arr = np.array([1000, 2000, 3000])
+  L64: monthly_capacity_arr = daily_capacity_arr * 30
+  L99: def optimize_station_pricing(station_idx, station_size, assigned_communities):
+  L119: def objective(prices):
+  L207: result = differential_evolution(
+
+=== 问题4_求解.py (top 80 lines) ===
+"""
+问题4：灵敏度分析与方案比较
+- 4种参数变化场景下重新求解Q2和Q3
+- 比较前后方案变化
+- 评价模型鲁棒性
+"""
+import numpy as np
+import pandas as pd
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+import warnings
+import time
+from scipy.optimize import differential_evolution, NonlinearConstraint
+warnings.filterwarnings('ignore', category=UserWarning, module='matplotlib')
+warnings.filterwarnings('ignore', category=RuntimeWarning)
+
+plt.rcParams['font.sans-serif'] = ['SimHei', 'DejaVu Sans', 'Arial Unicode MS', 'Microsoft YaHei', 'Arial']
+plt.rcParams['axes.unicode_minus'] = False
+plt.rcParams['font.size'] = 10
+plt.rcParams['axes.linewidth'] = 1.5
+plt.rcParams['xtick.major.width'] = 1.5
+plt.rcParams['ytick.major.width'] = 1.5
+plt.rcParams['lines.linewidth'] = 2
+
+# ============================================================
+# 全局参数与数据
+# ============================================================
+communities = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J']
+N = 10
+services = ['助餐', '日间照料', '上门护理', '康复理疗', '助浴', '紧急救助']
+
+dist_matrix = np.array([
+    [0, 600, 1200, 900, 1500, 1800, 1300, 700, 1100, 500],
+    [600, 0, 800, 500, 1100, 1400, 900, 400, 700, 300],
+    [1200, 800, 0, 700, 600, 900, 500, 900, 600, 700],
+    [900, 500, 700, 0, 800, 1100, 600, 300, 500, 400],
+    [1500, 1100, 600, 800, 0, 500, 400, 1000, 500, 800],
+    [1800, 1400, 900, 1100, 500, 0, 500, 1200, 700, 1100],
+    [1300, 900, 500, 600, 400, 500, 0, 800, 400, 600],
+    [700, 400, 900, 300, 1000, 1200, 800, 0, 600, 300],
+    [1100, 700, 600, 500, 500, 700, 400, 600, 0, 400],
+    [500, 300, 700, 400, 800, 1100, 600, 300, 400, 0],
+], dtype=float)
+
+# 初始数据
+S0 = np.array([496, 408, 632, 368, 536, 328, 592, 392, 504, 456], dtype=float)
+H0 = np.array([152, 136, 208, 120, 176, 104, 192, 128, 168, 144], dtype=float)
+D0 = np.array([64, 64, 80, 56, 72, 40, 80, 48, 64, 56], dtype=float)
+income = np.array([3400, 3100, 3800, 2900, 3500, 2700, 3600, 3000, 3300, 3200], dtype=float)
+
+demand_rates = np.array([
+    [14, 20, 22], [8, 14, 18], [0, 6, 12],
+    [2, 4, 6], [0, 2, 4], [0.15, 1, 3],
+])
+service_prices_base = np.array([10, 20, 30, 28, 25, 0])
+service_costs_base = np.array([8, 16, 24, 23, 20, 8])
+consumption_caps = np.array([0.20, 0.25, 0.30])
+
+build_costs = np.array([18, 32, 45])
+daily_op_cost_base = np.array([2000, 3200, 4400])
+daily_capacity_arr = np.array([1000, 2000, 3000])
+monthly_capacity_arr = daily_capacity_arr * 30
+daily_subsidy_caps = {1: 1000, 2: 1800, 3: 2600}
+depreciation_years = 20
+SERVICE_RADIUS = 1000
+
+size_names = {1: '小型', 2: '中型', 3: '大型'}
+
+# ============================================================
+# 满意度计算
+# ============================================================
+def calc_distance_satisfaction(dist):
+    if dist <= 300: return 1.00
+    elif dist <= 500: return 0.90
+    elif dist <= 650: return 0.75
+    elif dist <= 1000: return 0.60
+    else: return 0.0
+
+def calc_utilization_satisfaction(util_rate):
+
+--- Key sections from 问题4_求解.py ---
+  L13: from scipy.optimize import differential_evolution, NonlinearConstraint
+  L61: daily_capacity_arr = np.array([1000, 2000, 3000])
+  L62: monthly_capacity_arr = daily_capacity_arr * 30
+  L99: total_t = S + H + D
+  L100: S_next = (1 - d_rate) * (1 - alpha_rate) * S + r_rate * total_t
+  L101: H_next = (1 - d_rate) * alpha_rate * S + (1 - d_rate) * (1 - beta_rate) * H
+  L102: D_next = (1 - d_rate) * beta_rate * H + (1 - d_rate) * D
+  L103: S, H, D = S_next, H_next, D_next
+  L138: def assign_by_satisfaction_q4(station_sizes, constrained_demand, elderly_total):
+  L143: station_cap = {idx: monthly_capacity_arr[sz - 1] for idx, sz in station_sizes}
+  L194: def evaluate_q2_fitness(chromosome, constrained_demand, elderly_total, budget, daily_op_cost):
+  L202: if total_cost > budget or len(station_sizes) == 0:
+  L224: def run_ga(constrained_demand, elderly_total, budget, daily_op_cost, pop_size=80, gens=300):
+  L231: while cost > budget:
+  L240: pop = [create_ind() for _ in range(pop_size)]
+  L245: fit, cov, sat, cost, ns, det = evaluate_q2_fitness(ind, constrained_demand, elderly_total, budget, daily_op_cost)
+  L250: while len(new_pop) < pop_size:
+  L251: p1 = results[np.random.randint(0, pop_size // 2)][6]
+  L252: p2 = results[np.random.randint(0, pop_size // 2)][6]
+  L265: while cost_c > budget:
+  L272: if len(new_pop) < pop_size: new_pop.append(c2)
+  L273: pop = new_pop[:pop_size]
+  L275: best = max(pop, key=lambda ind: evaluate_q2_fitness(ind, constrained_demand, elderly_total, budget, daily_op_cost)[0])
+  L276: return evaluate_q2_fitness(best, constrained_demand, elderly_total, budget, daily_op_cost)
+  L281: def optimize_pricing_for_station(station_idx, station_size, assigned, constrained_demand, daily_op_cost):
+  L321: def objective(prices):
+  L340: result = differential_evolution(
+  L362: 'op_cost_mult': 1.0, 'budget': 120},
+  L364: 'op_cost_mult': 1.0, 'budget': 120},
+  L366: 'op_cost_mult': 1.2, 'budget': 120},
+  L368: 'op_cost_mult': 1.0, 'budget': 140},
+  L396: budget_s = params['budget']
+  L399: constrained_demand_s, elderly_total_s, budget_s, daily_op_cost_s,
+  L400: pop_size=80, gens=250
