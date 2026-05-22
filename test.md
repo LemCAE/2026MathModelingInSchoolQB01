@@ -82,7 +82,7 @@
 
 \begin{center}
 
-{\zihao{3}\textbf{论文题目：B题~嵌入式社区养老服务站的建设与优化问题}}
+{\zihao{3}\textbf{论文题目：B题~嵌入式社区养老服务站的建设与优化问题1111111}}
 
 \end{center}
 
