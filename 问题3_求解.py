@@ -516,36 +516,36 @@ print("  [OK] figures/问题3_满意度与可及性.png")
 # 图3：定价vs基准价对比热力图
 fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
 
-# 左：各站点定价热力图
-price_matrix = np.zeros((len(station_config), 6))
+# 左：各站点定价热力图（不含紧急救助）
+price_matrix = np.zeros((len(station_config), 5))
 for i, (station_idx, _) in enumerate(station_config):
-    price_matrix[i, :] = all_station_prices[station_idx]
+    price_matrix[i, :] = all_station_prices[station_idx][:5]
 
 im1 = ax1.imshow(price_matrix, aspect='auto', cmap='RdYlGn')
-ax1.set_xticks(range(6))
-ax1.set_xticklabels(services, fontsize=9)
+ax1.set_xticks(range(5))
+ax1.set_xticklabels(services[:5], fontsize=9)
 ax1.set_yticks(range(len(station_config)))
 ax1.set_yticklabels([f'{communities[idx]}({size_names[sz]})' for idx, sz in station_config])
 ax1.set_title('各站点服务定价 (元/次)', fontsize=14)
 for i in range(len(station_config)):
-    for j in range(6):
+    for j in range(5):
         ax1.text(j, i, f'{price_matrix[i,j]:.1f}', ha='center', va='center', fontsize=9,
                 color='white' if price_matrix[i,j] > 20 else 'black')
 plt.colorbar(im1, ax=ax1, shrink=0.8)
 
 # 右：溢价比例热力图
-premium_matrix = np.zeros((len(station_config), 6))
+premium_matrix = np.zeros((len(station_config), 5))
 for i, (station_idx, _) in enumerate(station_config):
-    premium_matrix[i, :] = (all_station_prices[station_idx] - service_prices_base) / service_prices_base * 100
+    premium_matrix[i, :] = (all_station_prices[station_idx][:5] - service_prices_base[:5]) / service_prices_base[:5] * 100
 
 im2 = ax2.imshow(premium_matrix, aspect='auto', cmap='RdYlBu_r', vmin=-20, vmax=30)
-ax2.set_xticks(range(6))
-ax2.set_xticklabels(services, fontsize=9)
+ax2.set_xticks(range(5))
+ax2.set_xticklabels(services[:5], fontsize=9)
 ax2.set_yticks(range(len(station_config)))
 ax2.set_yticklabels([f'{communities[idx]}({size_names[sz]})' for idx, sz in station_config])
 ax2.set_title('相对基准价溢价 (%)', fontsize=14)
 for i in range(len(station_config)):
-    for j in range(6):
+    for j in range(5):
         val = premium_matrix[i, j]
         ax2.text(j, i, f'{val:+.1f}%', ha='center', va='center', fontsize=8,
                 color='white' if abs(val) > 10 else 'black')
