@@ -247,27 +247,34 @@ print("\n生成可视化图表...")
 # 图1：各小区老人数量5年变化趋势（自理、半失能、失能）
 fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
 
-# 左：以小区C为例，三类老人变化
-c_idx = 2  # 小区C
+# 左：10个小区各自的老人总数变化（折线图）
+total_elderly = S_history + H_history + D_history
 x_years = np.arange(6)
-ax1.plot(x_years, S_history[c_idx, :], 'o-', color='#2E86AB', linewidth=2.5, markersize=8, label='自理老人')
-ax1.plot(x_years, H_history[c_idx, :], 's-', color='#A23B72', linewidth=2.5, markersize=8, label='半失能老人')
-ax1.plot(x_years, D_history[c_idx, :], '^-', color='#F18F01', linewidth=2.5, markersize=8, label='失能老人')
+colors_10 = plt.cm.tab10(np.linspace(0, 1, N))
+for k in range(N):
+    ax1.plot(x_years, total_elderly[k, :], 'o-', color=colors_10[k],
+             linewidth=1.8, markersize=5, label=f'小区{communities[k]}')
 ax1.set_xlabel('年份', fontsize=12)
-ax1.set_ylabel('老人数量（人）', fontsize=12)
-ax1.set_title(f'小区{communities[c_idx]} 各类老人数量变化', fontsize=14)
+ax1.set_ylabel('老人总数（人）', fontsize=12)
+ax1.set_title('各小区老人总数变化', fontsize=14)
 ax1.set_xticks(x_years)
 ax1.set_xticklabels(['当前', '第1年', '第2年', '第3年', '第4年', '第5年'], rotation=30)
-ax1.legend(fontsize=10, frameon=True)
-ax1.grid(True, linestyle='--', alpha=0.6)
+ax1.legend(fontsize=7, ncol=2, frameon=True, loc='upper left')
+ax1.grid(True, linestyle='--', alpha=0.5)
 ax1.yaxis.set_major_locator(MaxNLocator(integer=True))
 
-# 右：所有小区总老人数变化
-total_elderly = S_history + H_history + D_history
-total_by_community = total_elderly.sum(axis=0)
-ax2.bar(x_years - 0.15, S_history.sum(axis=0), 0.3, color='#2E86AB', label='自理', alpha=0.9)
-ax2.bar(x_years + 0.15, H_history.sum(axis=0), 0.3, color='#A23B72', label='半失能', alpha=0.9)
-ax2.bar(x_years + 0.15, D_history.sum(axis=0), 0.3, bottom=H_history.sum(axis=0), color='#F18F01', label='失能', alpha=0.9)
+# 右：10小区老人总数变化（按类型堆叠面积图）
+S_total = S_history.sum(axis=0)
+H_total = H_history.sum(axis=0)
+D_total = D_history.sum(axis=0)
+total_by_community = S_total + H_total + D_total
+ax2.plot(x_years, S_total, 'o-', color='#2E86AB', linewidth=1.5, markersize=4, label='自理')
+ax2.plot(x_years, S_total + H_total, 'o-', color='#A23B72', linewidth=1.5, markersize=4, label='半失能')
+ax2.plot(x_years, total_by_community, 'o-', color='#F18F01', linewidth=1.5, markersize=4, label='失能')
+ax2.fill_between(x_years, 0, S_total, color='#2E86AB', alpha=0.5, label='自理')
+ax2.fill_between(x_years, S_total, S_total+H_total, color='#A23B72', alpha=0.5, label='半失能')
+ax2.fill_between(x_years, S_total+H_total, total_by_community, color='#F18F01', alpha=0.5, label='失能')
+#ax2.plot(x_years, total_by_community, 'k-', linewidth=1.5, markersize=4, marker='o',color="#12C1A1", label='总计')
 ax2.set_xlabel('年份', fontsize=12)
 ax2.set_ylabel('老人总数（人）', fontsize=12)
 ax2.set_title('10小区老人总数变化趋势', fontsize=14)
@@ -275,12 +282,6 @@ ax2.set_xticks(x_years)
 ax2.set_xticklabels(['当前', '第1年', '第2年', '第3年', '第4年', '第5年'], rotation=30)
 ax2.legend(fontsize=10, frameon=True)
 ax2.grid(True, linestyle='--', alpha=0.3, axis='y')
-
-# 标注增长率
-for i in range(5):
-    growth = (total_by_community[i+1] - total_by_community[i]) / total_by_community[i] * 100
-    ax2.annotate(f'{growth:+.1f}%', (i + 0.5, total_by_community[i+1] + 30),
-                ha='center', fontsize=8, color='#333333')
 
 plt.tight_layout()
 plt.savefig('figures/问题1_老人数量变化趋势.png', dpi=300, bbox_inches='tight')
