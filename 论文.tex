@@ -255,7 +255,16 @@ J & 480 & 140 & 104 & 724 \\
 
 \subsubsection{多目标设施选址模型的建立}
 
-将问题二建模为多目标0-1整数规划设施选址问题。设决策变量$x_{ij}\in\{0,1\}$表示是否在小区$i$建设规模$j$的服务站（$j=1$小型，$j=2$中型，$j=3$大型），$y_{ik}\in\{0,1\}$表示小区$k$的老人是否由站点$i$服务。目标函数为：
+将问题二建模为多目标0-1整数规划设施选址问题。各小区间距离矩阵如图\ref{fig:distence_martix}所示。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{figures/问题2_距离矩阵.png}
+\caption{各小区间的距离矩阵}
+\label{fig:distence_martix}
+\end{figure}
+
+设决策变量$x_{ij}\in\{0,1\}$表示是否在小区$i$建设规模$j$的服务站（$j=1$小型，$j=2$中型，$j=3$大型），$y_{ik}\in\{0,1\}$表示小区$k$的老人是否由站点$i$服务。目标函数为：
 
 \begin{equation}
 \max\quad F = \lambda_1 \cdot \frac{\sum_k \text{Covered}_k}{\sum_k \text{TotalElderly}_k} + \lambda_2 \cdot \frac{1}{|K|}\sum_k S_k
