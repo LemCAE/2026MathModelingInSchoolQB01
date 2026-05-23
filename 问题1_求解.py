@@ -21,13 +21,12 @@ plt.rcParams['xtick.major.width'] = 1.5
 plt.rcParams['ytick.major.width'] = 1.5
 plt.rcParams['lines.linewidth'] = 2
 
-# ============================================================
 # 数据加载
-# ============================================================
+
 communities = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J']
 N = len(communities)
 
-# 附件1：小区基础数据
+# 小区基础数据
 pop_data = {
     'A': {'total': 3200, 'elderly': 712, 'self_care': 496, 'semi': 152, 'disabled': 64, 'income': 3400},
     'B': {'total': 2800, 'elderly': 608, 'self_care': 408, 'semi': 136, 'disabled': 64, 'income': 3100},
@@ -41,7 +40,7 @@ pop_data = {
     'J': {'total': 3000, 'elderly': 656, 'self_care': 456, 'semi': 144, 'disabled': 56, 'income': 3200},
 }
 
-# 附件2：服务需求数据
+# 服务需求数据
 services = ['助餐', '日间照料', '上门护理', '康复理疗', '助浴', '紧急救助']
 # 每位老人月均服务需求次数 [self_care, semi, disabled]
 demand_rates = np.array([
@@ -70,9 +69,9 @@ print("=" * 70)
 print("问题1：未来五年老人数量与服务需求量预测")
 print("=" * 70)
 
-# ============================================================
+
 # 1.1 人口递推预测模型
-# ============================================================
+
 print("\n" + "=" * 70)
 print("1.1 未来五年各类老人数量递推预测")
 print("=" * 70)
@@ -129,9 +128,9 @@ for t_idx in range(6):
     yr_label = "当前" if t_idx == 0 else f"第{t_idx}年末"
     print(f"  {yr_label}: {total} 人")
 
-# ============================================================
+
 # 1.2 第5年末理论服务需求
-# ============================================================
+
 print("\n" + "=" * 70)
 print("1.2 第5年末各小区各项服务理论月需求次数")
 print("=" * 70)
@@ -163,9 +162,9 @@ total_theoretical = np.sum(theoretical_demand, axis=0)
 print("-" * 100)
 print(f"{'合计':>4} " + " ".join([f"{int(round(total_theoretical[s])):>8}" for s in range(6)]) + f" {int(round(np.sum(total_theoretical))):>8}")
 
-# ============================================================
+
 # 1.3 消费约束下的实际服务需求
-# ============================================================
+
 print("\n" + "=" * 70)
 print("1.3 考虑消费约束后第5年末各小区各类老人月均服务需求")
 print("=" * 70)
@@ -239,35 +238,42 @@ total_constrained = np.sum(constrained_demand, axis=0)
 print("-" * 110)
 print(f"{'合计':>4} " + " ".join([f"{int(round(total_constrained[s])):>8}" for s in range(6)]) + f" {int(round(np.sum(total_constrained))):>8}")
 
-# ============================================================
+
 # 图表可视化
-# ============================================================
+
 print("\n生成可视化图表...")
 
 # 图1：各小区老人数量5年变化趋势（自理、半失能、失能）
 fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
 
-# 左：以小区C为例，三类老人变化
-c_idx = 2  # 小区C
+# 左：10个小区各自的老人总数变化（折线图）
+total_elderly = S_history + H_history + D_history
 x_years = np.arange(6)
-ax1.plot(x_years, S_history[c_idx, :], 'o-', color='#2E86AB', linewidth=2.5, markersize=8, label='自理老人')
-ax1.plot(x_years, H_history[c_idx, :], 's-', color='#A23B72', linewidth=2.5, markersize=8, label='半失能老人')
-ax1.plot(x_years, D_history[c_idx, :], '^-', color='#F18F01', linewidth=2.5, markersize=8, label='失能老人')
+colors_10 = plt.cm.tab10(np.linspace(0, 1, N))
+for k in range(N):
+    ax1.plot(x_years, total_elderly[k, :], 'o-', color=colors_10[k],
+             linewidth=1.8, markersize=5, label=f'小区{communities[k]}')
 ax1.set_xlabel('年份', fontsize=12)
-ax1.set_ylabel('老人数量（人）', fontsize=12)
-ax1.set_title(f'小区{communities[c_idx]} 各类老人数量变化', fontsize=14)
+ax1.set_ylabel('老人总数（人）', fontsize=12)
+ax1.set_title('各小区老人总数变化', fontsize=14)
 ax1.set_xticks(x_years)
 ax1.set_xticklabels(['当前', '第1年', '第2年', '第3年', '第4年', '第5年'], rotation=30)
-ax1.legend(fontsize=10, frameon=True)
-ax1.grid(True, linestyle='--', alpha=0.6)
+ax1.legend(fontsize=7, ncol=2, frameon=True, loc='upper left')
+ax1.grid(True, linestyle='--', alpha=0.5)
 ax1.yaxis.set_major_locator(MaxNLocator(integer=True))
 
-# 右：所有小区总老人数变化
-total_elderly = S_history + H_history + D_history
-total_by_community = total_elderly.sum(axis=0)
-ax2.bar(x_years - 0.15, S_history.sum(axis=0), 0.3, color='#2E86AB', label='自理', alpha=0.9)
-ax2.bar(x_years + 0.15, H_history.sum(axis=0), 0.3, color='#A23B72', label='半失能', alpha=0.9)
-ax2.bar(x_years + 0.15, D_history.sum(axis=0), 0.3, bottom=H_history.sum(axis=0), color='#F18F01', label='失能', alpha=0.9)
+# 右：10小区老人总数变化（按类型堆叠面积图）
+S_total = S_history.sum(axis=0)
+H_total = H_history.sum(axis=0)
+D_total = D_history.sum(axis=0)
+total_by_community = S_total + H_total + D_total
+ax2.plot(x_years, S_total, 'o-', color='#2E86AB', linewidth=1.5, markersize=4, label='自理')
+ax2.plot(x_years, S_total + H_total, 'o-', color='#A23B72', linewidth=1.5, markersize=4, label='半失能')
+ax2.plot(x_years, total_by_community, 'o-', color='#F18F01', linewidth=1.5, markersize=4, label='失能')
+ax2.fill_between(x_years, 0, S_total, color='#2E86AB', alpha=0.5, label='自理')
+ax2.fill_between(x_years, S_total, S_total+H_total, color='#A23B72', alpha=0.5, label='半失能')
+ax2.fill_between(x_years, S_total+H_total, total_by_community, color='#F18F01', alpha=0.5, label='失能')
+#ax2.plot(x_years, total_by_community, 'k-', linewidth=1.5, markersize=4, marker='o',color="#12C1A1", label='总计')
 ax2.set_xlabel('年份', fontsize=12)
 ax2.set_ylabel('老人总数（人）', fontsize=12)
 ax2.set_title('10小区老人总数变化趋势', fontsize=14)
@@ -275,12 +281,6 @@ ax2.set_xticks(x_years)
 ax2.set_xticklabels(['当前', '第1年', '第2年', '第3年', '第4年', '第5年'], rotation=30)
 ax2.legend(fontsize=10, frameon=True)
 ax2.grid(True, linestyle='--', alpha=0.3, axis='y')
-
-# 标注增长率
-for i in range(5):
-    growth = (total_by_community[i+1] - total_by_community[i]) / total_by_community[i] * 100
-    ax2.annotate(f'{growth:+.1f}%', (i + 0.5, total_by_community[i+1] + 30),
-                ha='center', fontsize=8, color='#333333')
 
 plt.tight_layout()
 plt.savefig('figures/问题1_老人数量变化趋势.png', dpi=300, bbox_inches='tight')
@@ -381,9 +381,9 @@ plt.savefig('figures/问题1_老人结构热力图.png', dpi=300, bbox_inches='t
 plt.close()
 print("  [OK] figures/问题1_老人结构热力图.png")
 
-# ============================================================
+
 # 保存结果到CSV
-# ============================================================
+
 # 人口预测结果
 pop_rows = []
 for t_idx in range(6):

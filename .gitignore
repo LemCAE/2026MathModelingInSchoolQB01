@@ -5,4 +5,8 @@ node_modules
 *.aux
 *.out
 *.synctex.gz
+*.synctex
+*.synctex(busy)
 论文.docx
+论文.pdf
+璁烘枃.pdf
