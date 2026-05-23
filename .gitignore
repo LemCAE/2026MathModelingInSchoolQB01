@@ -9,5 +9,6 @@ node_modules
 *.synctex(busy)
 论文.docx
 论文.pdf
+*.pdf
 璁烘枃.pdf
 tez.temp.md
