@@ -21,13 +21,12 @@ plt.rcParams['xtick.major.width'] = 1.5
 plt.rcParams['ytick.major.width'] = 1.5
 plt.rcParams['lines.linewidth'] = 2
 
-# ============================================================
 # 数据加载
-# ============================================================
+
 communities = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J']
 N = len(communities)
 
-# 附件1：小区基础数据
+# 小区基础数据
 pop_data = {
     'A': {'total': 3200, 'elderly': 712, 'self_care': 496, 'semi': 152, 'disabled': 64, 'income': 3400},
     'B': {'total': 2800, 'elderly': 608, 'self_care': 408, 'semi': 136, 'disabled': 64, 'income': 3100},
@@ -41,7 +40,7 @@ pop_data = {
     'J': {'total': 3000, 'elderly': 656, 'self_care': 456, 'semi': 144, 'disabled': 56, 'income': 3200},
 }
 
-# 附件2：服务需求数据
+# 服务需求数据
 services = ['助餐', '日间照料', '上门护理', '康复理疗', '助浴', '紧急救助']
 # 每位老人月均服务需求次数 [self_care, semi, disabled]
 demand_rates = np.array([
@@ -70,9 +69,9 @@ print("=" * 70)
 print("问题1：未来五年老人数量与服务需求量预测")
 print("=" * 70)
 
-# ============================================================
+
 # 1.1 人口递推预测模型
-# ============================================================
+
 print("\n" + "=" * 70)
 print("1.1 未来五年各类老人数量递推预测")
 print("=" * 70)
@@ -129,9 +128,9 @@ for t_idx in range(6):
     yr_label = "当前" if t_idx == 0 else f"第{t_idx}年末"
     print(f"  {yr_label}: {total} 人")
 
-# ============================================================
+
 # 1.2 第5年末理论服务需求
-# ============================================================
+
 print("\n" + "=" * 70)
 print("1.2 第5年末各小区各项服务理论月需求次数")
 print("=" * 70)
@@ -163,9 +162,9 @@ total_theoretical = np.sum(theoretical_demand, axis=0)
 print("-" * 100)
 print(f"{'合计':>4} " + " ".join([f"{int(round(total_theoretical[s])):>8}" for s in range(6)]) + f" {int(round(np.sum(total_theoretical))):>8}")
 
-# ============================================================
+
 # 1.3 消费约束下的实际服务需求
-# ============================================================
+
 print("\n" + "=" * 70)
 print("1.3 考虑消费约束后第5年末各小区各类老人月均服务需求")
 print("=" * 70)
@@ -239,9 +238,9 @@ total_constrained = np.sum(constrained_demand, axis=0)
 print("-" * 110)
 print(f"{'合计':>4} " + " ".join([f"{int(round(total_constrained[s])):>8}" for s in range(6)]) + f" {int(round(np.sum(total_constrained))):>8}")
 
-# ============================================================
+
 # 图表可视化
-# ============================================================
+
 print("\n生成可视化图表...")
 
 # 图1：各小区老人数量5年变化趋势（自理、半失能、失能）
@@ -382,9 +381,9 @@ plt.savefig('figures/问题1_老人结构热力图.png', dpi=300, bbox_inches='t
 plt.close()
 print("  [OK] figures/问题1_老人结构热力图.png")
 
-# ============================================================
+
 # 保存结果到CSV
-# ============================================================
+
 # 人口预测结果
 pop_rows = []
 for t_idx in range(6):
