@@ -409,11 +409,11 @@ for k in range(N):
     print(f"{communities[k]:>4} {s1_val:>8.2f} {'--':>8} {s3:>8.3f} {community_satisfaction_q3[k]:>8.4f} {int(elderly_total[k]):>8}")
 
 # ============================================================
-# 高级图表可视化模块 (重构版)
+# 图表可视化模块 
 # ============================================================
-print("\n生成高级可视化图表...")
+print("\n生成可视化图表...")
 
-# 全局极简排版设置
+
 plt.rcParams['axes.spines.top'] = False
 plt.rcParams['axes.spines.right'] = False
 plt.rcParams['axes.edgecolor'] = '#555555'
@@ -472,21 +472,18 @@ ax2.barh(y_pos, profit_rates, height=0.3, color=color_primary, label='实际达�
 # 垂线：保本线 (0%)
 ax2.axvline(0, color=color_accent, linestyle='-', linewidth=2, label='保本底线')
 
-# 动态调整X轴，不再硬编码到8%
+# 动态调整X轴
 max_pr = max(max(profit_rates), 0.5)
 min_pr = min(min(profit_rates), -0.2)
 ax2.set_xlim(min_pr - 0.5, max_pr + 0.8)
 
-# ---------- 修正后的标签循环 ----------
-# 直接使用 zip 将 y_pos 与 profit_rates 一一对应，不再反转 profit_rates
 for y, pr in zip(y_pos, profit_rates):
-    # 根据正负值决定文字位置，防止负数标签重叠
     offset = 0.05 if pr >= 0 else -0.05
     ha = 'left' if pr >= 0 else 'right'
     ax2.text(pr + offset, y, f'{pr:.2f}%', va='center', ha=ha, 
              fontsize=11, weight='bold', color=color_primary)
 
-# 设置刻度标签（保持 station_labels 逆序与 y_pos 对应）
+# 设置刻度标签
 ax2.set_yticks(y_pos)
 ax2.set_yticklabels(station_labels[::-1], fontsize=11)
 ax2.set_xlabel('运营利润率 (%)', fontsize=11)
@@ -540,7 +537,7 @@ ax1.legend(loc='lower right', frameon=False, fontsize=9)
 ax1.spines['bottom'].set_visible(False)
 ax1.tick_params(axis='x', length=0)
 
-# 右：经济负担分析 (高级矩阵热力图)
+# 右：经济负担分析 
 elderly_types = ['自理', '半失能', '失能']
 income_levels = np.array([2700, 3000, 3400, 3800])
 burden_matrix = np.zeros((3, 4))
@@ -553,7 +550,6 @@ for etype in range(3):
     for i, inc in enumerate(income_levels):
         burden_matrix[etype, i] = monthly_cost / inc * 100
 
-# 使用暖色调展示负担，越红负担越重
 im = ax2.imshow(burden_matrix, cmap='OrRd', aspect='auto', alpha=0.9)
 
 ax2.set_xticks(range(4))
@@ -584,7 +580,7 @@ plt.close()
 print("  [OK] figures/问题3_满意度与可及性.png")
 
 # ---------------------------------------------------------
-# 图3：发散型条形图 (Diverging Bar Chart / Tornado Chart)
+# 图3：发散型条形图
 # ---------------------------------------------------------
 fig, axes = plt.subplots(1, 3, figsize=(16, 5), dpi=300, sharey=True)
 
@@ -619,9 +615,9 @@ for idx, (ax, (station_idx, sz)) in enumerate(zip(axes, station_config)):
 
 fig.suptitle('各服务站核心服务项目价格调整剖析 (以基准价为中轴 0%)', fontsize=15, weight='bold', y=1.05)
 plt.tight_layout()
-plt.savefig('figures/问题3_定价热力图.png', dpi=300, bbox_inches='tight')  # 文件名保持不变，避免改动你的后续读取
+plt.savefig('figures/问题3_定价条形图.png', dpi=300, bbox_inches='tight') 
 plt.close()
-print("  [OK] figures/问题3_定价热力图(已替换为发散条形图).png")
+print("  [OK] figures/问题3_定价条形图.png")
 # ============================================================
 # 保存结果
 # ============================================================

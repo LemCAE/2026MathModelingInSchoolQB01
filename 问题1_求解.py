@@ -240,11 +240,11 @@ print(f"{'合计':>4} " + " ".join([f"{int(round(total_constrained[s])):>8}" for
 
 
 # =========================================================
-# 图表可视化模块
+# 图表可视化
 # =========================================================
-print("\n生成高级可视化图表...")
+print("\n生成可视化图表...")
 
-# 全局高级感排版设置
+# 全局排版设置
 plt.rcParams['axes.spines.top'] = False
 plt.rcParams['axes.spines.right'] = False
 plt.rcParams['axes.spines.left'] = False # 进一步弱化边框
@@ -253,12 +253,12 @@ plt.rcParams['text.color'] = '#333333'
 plt.rcParams['ytick.color'] = '#555555'
 plt.rcParams['xtick.color'] = '#555555'
 
-color_self = '#8BA3C7'  # 莫兰迪蓝
-color_semi = '#C4A883'  # 莫兰迪沙金
-color_disabled = '#D17C71' # 砖红
+color_self = '#8BA3C7' 
+color_semi = '#C4A883'  
+color_disabled = '#D17C71' 
 
 # ---------------------------------------------------------
-# 图1重构：宏观演变面积图 + 微观社区增长斜率图
+# 图1：宏观演变面积图 + 微观社区增长斜率图
 # ---------------------------------------------------------
 fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6), dpi=300)
 
@@ -308,13 +308,11 @@ plt.close()
 print("  [OK] figures/问题1_老人数量宏微观演变.png")
 
 # ---------------------------------------------------------
-# 新增图表：详细需求分布矩阵 (完美替代原论文表3与表4)
+# 图表：详细需求分布矩阵 
 # ---------------------------------------------------------
 fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(16, 7), dpi=300)
 
-# 定义一个绘制漂亮数据矩阵的内部函数
 def plot_demand_matrix(ax, data, title, cmap_name):
-    # 使用纯净的配色方案
     im = ax.imshow(data, aspect='auto', cmap=cmap_name, alpha=0.85)
     ax.set_xticks(range(6))
     ax.set_xticklabels(services, fontsize=11, rotation=30, ha='right')
@@ -324,23 +322,21 @@ def plot_demand_matrix(ax, data, title, cmap_name):
     ax.tick_params(axis='both', length=0)
     
     # 遍历矩阵，填入具体数值
-    # 为了防止颜色过深看不清字，做亮度判断反转字体颜色
     max_val = np.max(data)
     for i in range(N):
         for j in range(6):
             val = data[i, j]
-            # 阈值判断：如果数值大于最大值的50%，用白字，否则用深灰字
             text_color = 'white' if val > max_val * 0.55 else '#333333'
             ax.text(j, i, f"{int(val):,}", ha='center', va='center', 
                     color=text_color, fontsize=9.5, weight='bold' if val > max_val*0.55 else 'normal')
     return im
 
-# 左图：理论需求矩阵 (使用莫兰迪蓝/绿渐变)
+# 左图：理论需求矩阵 
 im1 = plot_demand_matrix(ax1, theoretical_demand, '第5年末理论月服务需求矩阵 (次/月)', 'PuBu')
 cbar1 = plt.colorbar(im1, ax=ax1, shrink=0.8, aspect=30)
 cbar1.outline.set_visible(False)
 
-# 右图：约束需求矩阵 (使用暖色调/秋色系，与理论产生对比)
+# 右图：约束需求矩阵
 im2 = plot_demand_matrix(ax2, constrained_demand, '消费约束后有效月服务需求矩阵 (次/月)', 'YlOrBr')
 cbar2 = plt.colorbar(im2, ax=ax2, shrink=0.8, aspect=30)
 cbar2.outline.set_visible(False)
@@ -348,7 +344,7 @@ cbar2.outline.set_visible(False)
 plt.tight_layout()
 plt.savefig('figures/问题1_服务需求详细分布矩阵.png', dpi=300, bbox_inches='tight')
 plt.close()
-print("  [OK] figures/问题1_服务需求详细分布矩阵.png (已替代原表3、表4)")
+print("  [OK] figures/问题1_服务需求详细分布矩阵.png")
 
 
 # 保存结果到CSV

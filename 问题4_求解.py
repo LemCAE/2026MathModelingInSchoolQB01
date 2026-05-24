@@ -611,9 +611,6 @@ for c in comparison:
 # ============================================================
 # 可视化
 # ============================================================
-# ============================================================
-# 可视化（美化升级版，文件名与原版一致）
-# ============================================================
 print("\n生成美化版可视化图表...")
 
 # ========== 全局样式 ==========
@@ -631,7 +628,6 @@ plt.rcParams.update({
     'figure.facecolor': 'white',
 })
 
-# 统一低饱和学术色板
 COLORS = {
     'blue':   '#3A6B8C',
     'red':    '#C44E52',
@@ -641,13 +637,11 @@ COLORS = {
     'gray':   '#666666',
 }
 
-# ===== 动态获取场景名，保留原逻辑 =====
+
 scenario_names = list(all_results.keys())
 n_scenarios = len(scenario_names)
 
-# 生成短标签（用于x轴，避免过长换行）
-# 如果你的原始键名是 "基准方案" "场景1\n增长率+转移" 这类，可以直接使用原短标签逻辑
-# 这里用原方案中的短标签生成方式，并去除换行符
+# 生成短标签
 short_labels = []
 for s in scenario_names:
     if '基准' in s:
@@ -659,7 +653,7 @@ for s in scenario_names:
     elif '场景3' in s:
         short_labels.append('场景3')
     else:
-        short_labels.append(s[:5])  # 兜底截断
+        short_labels.append(s[:5])
 
 # ===== 数据提取 =====
 coverage_vals = [all_results[s]['coverage'] * 100 for s in scenario_names]
@@ -670,7 +664,7 @@ subsidy_vals = [all_results[s]['total_subsidy'] / 10000 for s in scenario_names]
 profit_vals = [all_results[s]['total_profit'] / 10000 for s in scenario_names]
 
 # =============================================
-# 图1：覆盖率与满意度对比 (原文件名)
+# 图1：覆盖率与满意度对比
 # =============================================
 fig1, (ax1, ax2) = plt.subplots(1, 2, figsize=(15, 6))
 fig1.subplots_adjust(wspace=0.35)
@@ -701,7 +695,7 @@ ax1.set_ylabel('覆盖率 (%)', color=COLORS['blue'])
 ax1_twin.set_ylabel('满意度', color=COLORS['red'])
 ax1.set_title('覆盖率与满意度双维对比', fontweight='bold', pad=12)
 
-# 固定双轴范围，确保标签在可视区内
+# 固定双轴范围
 ax1.set_ylim(0, max(coverage_vals) * 1.15)
 all_sat = sat_q2_vals + sat_q3_vals
 ax1_twin.set_ylim(min(all_sat) * 0.92, max(all_sat) * 1.08)
@@ -738,7 +732,7 @@ plt.close()
 print("  [OK] figures/问题4_灵敏度对比.png")
 
 # =============================================
-# 图2：站点配置 + 敏感性雷达图 (原文件名)
+# 图2：站点配置 + 敏感性雷达图
 # =============================================
 fig2 = plt.figure(figsize=(14, 6))
 ax_left = fig2.add_subplot(1, 2, 1)
@@ -779,7 +773,7 @@ n_metrics = len(metrics)
 angles = np.linspace(0, 2 * np.pi, n_metrics, endpoint=False).tolist()
 angles += angles[:1]
 
-# 自动识别基准方案（通常是第一个或包含"基准"的键）
+# 自动识别基准方案
 base_key = [s for s in scenario_names if '基准' in s][0]
 base = all_results[base_key]
 
@@ -828,10 +822,9 @@ plt.close()
 print("  [OK] figures/问题4_站点配置与敏感性.png")
 
 # =============================================
-# 额外添加的综合看板图（新文件）
+# 额外添加的综合看板图
 # =============================================
 fig3, axes = plt.subplots(2, 3, figsize=(16, 8))
-# 用 subplots_adjust 手动控制间距，避免 tight_layout 计算溢出
 fig3.subplots_adjust(left=0.08, right=0.95, top=0.92, bottom=0.08,
                      wspace=0.3, hspace=0.4)
 fig3.suptitle('各场景关键指标相对基准变化率', fontsize=14, fontweight='bold')

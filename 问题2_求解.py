@@ -578,11 +578,11 @@ plt.rcParams['ytick.color'] = '#555555'
 plt.rcParams['xtick.color'] = '#555555'
 
 # 定义色板
-color_primary = '#2B5B84'    # 深邃蓝 (主色)
-color_secondary = '#8BA3C7'  # 柔和蓝 (辅色)
-color_highlight = '#C4A883'  # 沙金色 (高亮)
-color_alert = '#D17C71'      # 砖红色 (警示)
-color_bg = '#F8F9FA'         # 极浅灰背景
+color_primary = '#2B5B84'    
+color_secondary = '#8BA3C7' 
+color_highlight = '#C4A883' 
+color_alert = '#D17C71'      
+color_bg = '#F8F9FA'       
 
 station_colors = {1: '#8BA3C7', 2: '#4B6584', 3: '#2B5B84'} # 按规模加深
 station_markers = {1: 'o', 2: 's', 3: 'D'} # 按规模改形状
@@ -592,7 +592,7 @@ station_markers = {1: 'o', 2: 's', 3: 'D'} # 按规模改形状
 # ---------------------------------------------------------
 fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15, 6), dpi=300)
 
-# 左：收敛曲线 (优化为带底部填充的 Area Chart，突出稳定过程)
+# 左：收敛曲线
 epochs = np.arange(len(best_fitness_history))
 ax1.plot(epochs, best_fitness_history, color=color_primary, linewidth=2)
 ax1.fill_between(epochs, min(best_fitness_history), best_fitness_history, 
@@ -606,13 +606,13 @@ ax1.axhline(y=best_fitness, color=color_alert, linestyle=':', alpha=0.8)
 ax1.text(len(epochs)*0.8, best_fitness - 0.002, f'Global Best: {best_fitness:.4f}', 
          color=color_alert, fontsize=10, weight='bold')
 
-# 右：MDS拓扑辐射网络图 (去除坐标轴，强化枢纽-节点关系)
+# 右：MDS拓扑辐射网络图
 from sklearn.manifold import MDS
 mds = MDS(n_components=2, dissimilarity='precomputed', random_state=42, normalized_stress='auto')
 coords = mds.fit_transform(dist_matrix.astype(float))
 pos_x, pos_y = coords[:, 0], coords[:, 1]
 
-# 绘制连接线 (先画线，放在底层)
+# 绘制连接线
 for k in range(N):
     si = details['assignment'].get(k)
     if si is not None and si != k:
@@ -621,14 +621,14 @@ for k in range(N):
         ax2.plot([pos_x[k], pos_x[si]], [pos_y[k], pos_y[si]], 
                  color=line_color, alpha=0.4, linewidth=1.5, zorder=1)
 
-# 绘制未建站的小区 (灰色小圆点)
+# 绘制未建站的小区
 for k in range(N):
     if k not in dict(station_info):
         ax2.scatter(pos_x[k], pos_y[k], s=100, c='#E0E0E0', zorder=2, edgecolors='white', linewidth=1)
         ax2.annotate(communities[k], (pos_x[k], pos_y[k]), textcoords="offset points",
                      xytext=(0, 8), ha='center', fontsize=9, color='#777777')
 
-# 绘制建站小区 (带光晕的大型图标)
+# 绘制建站小区 
 for idx, sz in station_info:
     c = station_colors[sz]
     m = station_markers[sz]
@@ -649,11 +649,11 @@ plt.close()
 print("  [OK] figures/问题2_选址优化结果.png")
 
 # ---------------------------------------------------------
-# 图2：各站点利用率与各小区满意度 (改用高级棒棒糖图 Lollipop Chart)
+# 图2：各站点利用率与各小区满意度
 # ---------------------------------------------------------
 fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15, 6), dpi=300)
 
-# 左：站点利用率棒棒糖图 (横向，易读性更好)
+# 左：站点利用率棒棒糖图 
 station_labels = [f'{communities[idx]}站\n({size_names[sz]})' for idx, sz in station_info]
 station_utils = [details['station_util'].get(idx, 0) for idx, _ in station_info]
 y_pos_util = np.arange(len(station_labels))
@@ -711,11 +711,11 @@ plt.close()
 print("  [OK] figures/问题2_利用率与满意度.png")
 
 # ---------------------------------------------------------
-# 图3：距离矩阵与覆盖关系 (雅致的单色热力与高级点阵图)
+# 图3：距离矩阵与覆盖关系
 # ---------------------------------------------------------
 fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15, 6), dpi=300)
 
-# 左：距离矩阵 (使用高级的紫蓝渐变 PuBu，拒绝高饱和色)
+# 左：距离矩阵
 im1 = ax1.imshow(dist_matrix, cmap='PuBu', aspect='auto', alpha=0.9)
 ax1.set_xticks(range(N))
 ax1.set_xticklabels(communities)
@@ -724,22 +724,20 @@ ax1.set_yticklabels(communities)
 ax1.set_title('区域小区间空间阻力矩阵 (m)', fontsize=14, pad=15, weight='bold')
 ax1.tick_params(axis='both', length=0)
 
-# 动态调整字体颜色，保证在深蓝色块上字迹清晰
 for i in range(N):
     for j in range(N):
         val = dist_matrix[i,j]
-        # 如果距离大于最大值的55%，背景较深，字体用白色；否则用深灰色
         text_color = 'white' if val > np.max(dist_matrix) * 0.55 else '#444444'
         font_weight = 'bold' if val > np.max(dist_matrix) * 0.55 else 'normal'
         ax1.text(j, i, f'{val:.0f}', ha='center', va='center', 
                  fontsize=9, color=text_color, weight=font_weight)
 
-# 给热力图加上一个细致的色标条 (Colorbar)
+
 cbar1 = plt.colorbar(im1, ax=ax1, shrink=0.8, aspect=20)
 cbar1.outline.set_visible(False)
 cbar1.ax.tick_params(length=0) # 隐藏色标上的刻度线
 
-# 右：覆盖矩阵优化为点阵图 (Dot Matrix)
+# 右：点阵图
 # Y轴是需求小区，X轴是建站的小区
 station_indices = [idx for idx, _ in station_info]
 station_names = [f'{communities[idx]}站' for idx in station_indices]

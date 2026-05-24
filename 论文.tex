@@ -114,7 +114,7 @@
 
 \subsection{问题一分析}
 
-经过解读分析，题目第一问的要求是希望建立一套能够随时间变化同步预测老人数量的数学模型。而建立此模型，必须考虑老年人群自身身体状态以便贴合老年人群总数会随时间变化的特性。不妨将老人群体划分为自理、半失能和失能这三种状态，这三种状态之间存在定向转移关系，即自理老人有一定概率衰退为半失能，半失能老人又有可能进一步恶化为失能状态，且排除失能状态群体违反自然规律转向自理状态群体的这类逆向恢复情况，经过比对分析，这种单向状态转移结构与马尔科夫链的无后效性类似。与此同时，每年会有新增老年人口（刚满60岁）进入系统，也有因自然死亡退出的人口。为简便数据类型，且考虑到60岁刚进入老年阶段的人群通常具备有自理能力，故将新增老年人口全部划归为自理类别。
+经过解读分析，题目第一问的要求是希望建立一套能够随时间变化同步预测老人数量的数学模型。而建立此模型，必须考虑老年人群自身身体状态以便贴合老年人群总数会随时间变化的特性。不妨将老人群体划分为自理、半失能和失能这三种状态，这三种状态之间存在定向转移关系，即自理老人有一定概率衰退为半失能，半失能老人又有可能进一步恶化为失能状态，且排除失能状态群体转向自理状态群体的这类逆向恢复情况，经过比对分析，这种单向状态转移结构与马尔科夫链的无后效性类似。与此同时，每年会有新增老年人口（刚满60岁）进入系统，也有因自然死亡退出的人口。为简便数据类型，且考虑到60岁刚进入老年阶段的人群通常具备有自理能力，故将新增老年人口全部划归为自理类别。
 
 从人口学角度出发，该预测人口数学模型本质是一个包含外部输入的开放式Leslie矩阵模型。而与经典的封闭型人口Leslie模型不同，本数学模型还额外包含了预测新增老年人口的外部输入项（每年7\%的新增率），这一设计贴合了上述分析中对现实社会人口类型变动的考量，反映了城市人口老龄化进程中人口呈机械增长的现实特征。
 
@@ -368,7 +368,7 @@ S_2 = f(\text{util}),\quad \text{util} = \frac{\sum_k D_k\cdot S_k(S_2)}{\text{C
 
 问题二中的三个站点为实现老人平均满意度达到最大，可自主设定五项可调价服务的价格$p_s$（$s=1,\dots,5$，紧急救助固定为0元）。
 
-在满意度函数$S_k$中，$S_1$由站点与社区的距离确定为一定值；$S_2$与站点利用率相关，由不动点迭代计算；$S_3$由实际价格相较基准的溢价决定（分段阶跃函数：平价$\to S_3=1.00$，微溢价$\to S_3=0.90$，中溢价$\to S_3=0.75$，高溢价$\to S_3=0.60$）。其中$S_3$以0.5的权重对综合满意度影响最大。
+在满意度函数$S_k$中，$S_1$由站点与社区的距离为一定值；$S_2$与站点利用率相关，由不动点迭代计算；$S_3$由实际价格相较基准的溢价决定（分段阶跃函数：平价$\to S_3=1.00$，微溢价$\to S_3=0.90$，中溢价$\to S_3=0.75$，高溢价$\to S_3=0.60$）。其中$S_3$以0.5的权重对综合满意度影响最大。
 
 约束条件包括：利润率约束$0\le (R+S-D-O)/O\le 8\%$（$R$为年度总营收，$S$为年度补贴，$D$为服务直接成本，$O$为年度固定运营成本含折旧），政府补贴约束（非紧急救助服务按有效人次补贴2元/次，单站日补贴不超过规模上限），老人消费能力约束。
 
@@ -400,8 +400,8 @@ S_2 = f(\text{util}),\quad \text{util} = \frac{\sum_k D_k\cdot S_k(S_2)}{\text{C
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.88\textwidth]{figures/问题3_定价热力图.png}
-\caption{各站点服务定价热力图与溢价率}
+\includegraphics[width=0.88\textwidth]{figures/问题3_定价条形图.png}
+\caption{各站点服务定价溢价率}
 \label{fig:pricing}
 \end{figure}
 
@@ -410,7 +410,7 @@ S_2 = f(\text{util}),\quad \text{util} = \frac{\sum_k D_k\cdot S_k(S_2)}{\text{C
 
 以下从经济和地理两个方面分析服务对老年人群体的覆盖程度。经济方面，最优定价可控制自理和半失能老人的服务支出分别在月收入的20\%和25\%以内。但约30\%的失能老人月服务消费预计超过收入的30\%，需通过消费约束削减服务。地理方面，三个站点可覆盖全部10个小区在1000米有效半径内获得服务。
 
- 政府补贴有效降低了老人使用服务的经济压力。若无补贴，为实现“保本”需要提高定价15\%$\sim$20\%，进一步加剧尤其失能老人的服务成本。
+ 政府补贴有效降低了老人使用服务的经济压力。若无补贴，为实现“保本”需要提高定价15\%$\sim$20\%，这将会进一步加剧老人，尤其失能老人的服务成本。
  
 \begin{figure}[H]
 \centering
@@ -496,7 +496,7 @@ S_2 = f(\text{util}),\quad \text{util} = \frac{\sum_k D_k\cdot S_k(S_2)}{\text{C
 
 第一，本模型人口预测采用基于马尔可夫状态转移思想的离散动态递推模型，数学结构清晰透明，参数含义直观，易于解释和验证。
 
-第二，本模型中的选址优化模型通过以满意度为目标的的不动点迭代分配解决了$S_2$-利用率-有效需求之间的隐式循环依赖，同时与题目"老人只选择满意度最高的服务站"的行为保持相符。除此之外，10次独立运行的稳定性验证也进一步增强了该模型得出的结果的可信度。
+第二，本模型中的选址优化模型通过以满意度为目标的不动点迭代分配解决了$S_2$-利用率-有效需求之间的隐式循环依赖，同时与题目"老人只选择满意度最高的服务站"的行为保持相符。除此之外，10次独立运行的稳定性验证也进一步增强了该模型得出的结果的可信度。
 
 第三，本模型中的定价优化模型正确处理了价格满意度的分段特性、补贴上限的约束以及利润率的三边界条件，差分进化算法在非光滑目标函数上的表现稳定可靠，说明本模型对于养老服务的定价决策具有较好的参考意义。
 
@@ -526,49 +526,46 @@ S_2 = f(\text{util}),\quad \text{util} = \frac{\sum_k D_k\cdot S_k(S_2)}{\text{C
 \begin{thebibliography}{99}
 
 \bibitem{1}
-Leslie P H. On the use of matrices in certain population mathematics[J]. \textit{Biometrika}, 1945, 33(3): 183-212.
+Leslie P H，On the use of matrices in certain population mathematics，\textit{Biometrika}，33(3)：183-212，1945.
 
 \bibitem{2}
-Fang Y, Zhang L, Shen S, et al. Forecasting informal care needs of the urban-rural older adults in China based on multi-state Markov model[J]. \textit{International Journal of Health Policy and Management}, 2023, 12: 7542.
+Zhang L, Shen S, Zhang W, et al，Forecasting informal care needs of the urban-rural older adults in China based on microsimulation model，\textit{BMC Public Health}，24：2352，2024.
 
 \bibitem{3}
-尤浩杰, 杨雪陶. 开放三孩背景下人口结构预测与生育政策研究[J]. \textit{应用数学进展}, 2023, 12(10): 4234-4237.
+Luo J, Xia K, Huang C，Prediction of population size and ageing in China based on the Leslie matrix model，\textit{Innovation in Aging}，9(Supplement 2)：2303，2025.
 
 \bibitem{4}
-Luo J, Xia K, Huang C. Prediction of population size and ageing in China based on the Leslie matrix model[J]. \textit{Innovation in Aging}, 2025, 9(Supplement 2): 2303.
+Zhou X, Cao K，Spatial multi-objective optimization of institutional elderly-care facilities: A case study in Shanghai，\textit{International Journal of Applied Earth Observation and Geoinformation}，122：103436，2023.
 
 \bibitem{5}
-Zhou X, Cao K. Spatial multi-objective optimization of institutional elderly-care facilities: A case study in Shanghai[J]. \textit{International Journal of Applied Earth Observation and Geoinformation}, 2023, 122: 103436.
+Guo X, Shen H, Wen Q, Liu S, Yang Y, Zhang H，Research on layout model and construction planning of aged care institutions for disabled elders in China: based on Nanjing city data，\textit{BMC Geriatrics}，23(1)：237，2023.
 
 \bibitem{6}
-Guo X, Shen H, Wen Q, et al. Research on layout model and construction planning of aged care institutions for disabled elders in China: based on Nanjing city data[J]. \textit{BMC Geriatrics}, 2023, 23: 237.
+郭晓君，申厚雪，仲亚琴，范赟，基于整数规划的改进多目标遗传算法及养老机构建设规划研究，\textit{江苏科技大学学报(自然科学版)}，37(06)：92-98，2023.
 
 \bibitem{7}
-郭晓君, 申厚雪, 仲亚琴, 等. 基于整数规划的改进多目标遗传算法及养老机构建设规划研究[J]. \textit{江苏科技大学学报(自然科学版)}, 2023, 37(06): 92-98.
+邢泽坤，倪茜，面向社区共生的嵌入式养老设施规划设计模式——以西安市民航社区为例，\textit{规划师}，39(5)：111-116，2023.
 
 \bibitem{8}
-张倩, 李昊. 面向社区共生的嵌入式养老设施规划设计模式——以西安市民航社区为例[J]. \textit{规划师}, 2023(5): 111-116.
+Lee E H, Jeong J，Facility location problem for senior centers in an upcoming super-aging society，\textit{Scientific Reports}，15：6317，2025.
 
 \bibitem{9}
-Lee E H, Jeong J. Facility location problem for senior centers in an upcoming super-aging society[J]. \textit{Scientific Reports}, 2025, 15: 6317.
+Dong J, Wang M, Jiang L, et al，Decision-making model of elderly service companies under government subsidies，\textit{RAIRO -- Operations Research}，58(2)：1577-1597，2024.
 
 \bibitem{10}
-Dong J, Wang M, Jiang L, et al. Decision-making model of elderly service companies under government subsidies[J]. \textit{RAIRO -- Operations Research}, 2024, 58(2): 1577-1597.
+Li K, Wang X, Liang C, et al，Exploring the differentiated elderly service subsidies considering consumer word-of-mouth preferences，\textit{International Journal of Intelligent Computing and Cybernetics}，17(2)：306-329，2024.
 
 \bibitem{11}
-Li K, Wang X, Liang C, et al. Exploring the differentiated elderly service subsidies considering consumer word-of-mouth preferences[J]. \textit{International Journal of Intelligent Computing and Cybernetics}, 2024, 17(2): 306-329.
+朱亚，精明增长语境下居家社区健康养老服务供需适配研究，\textit{学海}，2024(3)：180-189，2024.
 
 \bibitem{12}
-朱亚. 精明增长语境下居家社区健康养老服务供需适配研究[J]. \textit{学海}, 2024(3).
+Li H, Li R, Cai J，The spatial equilibrium model of elderly care facilities with high spatiotemporal sensitivity and its economic associations study，\textit{ISPRS International Journal of Geo-Information}，13(8)：268，2024.
 
 \bibitem{13}
-Li H, Li R, Cai J. The spatial equilibrium model of elderly care facilities with high spatiotemporal sensitivity and its economic associations study[J]. \textit{ISPRS International Journal of Geo-Information}, 2024, 13(8): 268.
+Storn R, Price K，Differential evolution — A simple and efficient heuristic for global optimization over continuous spaces，\textit{Journal of Global Optimization}，11：341-359，1997.
 
 \bibitem{14}
-Storn R, Price K. Differential evolution — A simple and efficient heuristic for global optimization over continuous spaces[J]. \textit{Journal of Global Optimization}, 1997, 11(4): 341-359.
-
-\bibitem{15}
-Konak A, Coit D W, Smith A E. Multi-objective optimization using genetic algorithms: A tutorial[J]. \textit{Reliability Engineering \& System Safety}, 2006, 91(9): 992-1007.
+Konak A, Coit D W, Smith A E，Multi-objective optimization using genetic algorithms: A tutorial，\textit{Reliability Engineering \& System Safety}，91(9)：992-1007，2006.
 
 \end{thebibliography}
 
@@ -606,7 +603,7 @@ End For
 6.   for each station i:
 7.     EffectiveLoad[i] = Σ(需求[k] × S(k→i))  (所有分配给i的k)
 8.     Utilization[i] = EffectiveLoad[i] / Capacity[i]
-9.     S2_new[i] = 映射(Utilization[i])  // 依据附件5规则
+9.     S2_new[i] = 映射(Utilization[i])
 10. until 分配方案不再变化 or 达到30次
 \end{verbatim}
 
