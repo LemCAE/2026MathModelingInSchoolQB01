@@ -565,146 +565,206 @@ for idx, sz in station_info:
           f"年利润={annual_profit/10000:.1f}万, 利润率={profit_rate:.2f}%")
 
 # ============================================================
-# 可视化
+# 可视化重构
 # ============================================================
 print("\n生成可视化图表...")
 
-# 图1：GA收敛曲线 + 选址结果网络图
-fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
+# 全局极简排版设置
+plt.rcParams['axes.spines.top'] = False
+plt.rcParams['axes.spines.right'] = False
+plt.rcParams['axes.edgecolor'] = '#555555'
+plt.rcParams['text.color'] = '#333333'
+plt.rcParams['ytick.color'] = '#555555'
+plt.rcParams['xtick.color'] = '#555555'
 
-# 左：收敛曲线
-ax1.plot(best_fitness_history, 'b-', linewidth=1.5, alpha=0.8)
-ax1.set_xlabel('迭代代数', fontsize=12)
-ax1.set_ylabel('最优适应度', fontsize=12)
-ax1.set_title('遗传算法收敛曲线', fontsize=14)
-ax1.grid(True, linestyle='--', alpha=0.6)
-ax1.axhline(y=best_fitness, color='r', linestyle='--', alpha=0.5, label=f'最优={best_fitness:.4f}')
-ax1.legend(fontsize=10)
+# 定义色板
+color_primary = '#2B5B84'    # 深邃蓝 (主色)
+color_secondary = '#8BA3C7'  # 柔和蓝 (辅色)
+color_highlight = '#C4A883'  # 沙金色 (高亮)
+color_alert = '#D17C71'      # 砖红色 (警示)
+color_bg = '#F8F9FA'         # 极浅灰背景
 
-# 右：选址网络图
-# 小区位置用MDS或简单环形布局
-# MDS多维缩放：将距离矩阵嵌入二维空间，位置反映真实距离
+station_colors = {1: '#8BA3C7', 2: '#4B6584', 3: '#2B5B84'} # 按规模加深
+station_markers = {1: 'o', 2: 's', 3: 'D'} # 按规模改形状
+
+# ---------------------------------------------------------
+# 图1：GA收敛曲线区域图 + 选址拓扑辐射网络图
+# ---------------------------------------------------------
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15, 6), dpi=300)
+
+# 左：收敛曲线 (优化为带底部填充的 Area Chart，突出稳定过程)
+epochs = np.arange(len(best_fitness_history))
+ax1.plot(epochs, best_fitness_history, color=color_primary, linewidth=2)
+ax1.fill_between(epochs, min(best_fitness_history), best_fitness_history, 
+                 color=color_primary, alpha=0.1)
+
+ax1.set_xlabel('迭代代数 (Generations)', fontsize=11)
+ax1.set_ylabel('最优适应度 (Fitness)', fontsize=11)
+ax1.set_title('遗传算法收敛轨迹', fontsize=14, pad=15, weight='bold')
+ax1.grid(True, linestyle='--', alpha=0.3)
+ax1.axhline(y=best_fitness, color=color_alert, linestyle=':', alpha=0.8)
+ax1.text(len(epochs)*0.8, best_fitness - 0.002, f'Global Best: {best_fitness:.4f}', 
+         color=color_alert, fontsize=10, weight='bold')
+
+# 右：MDS拓扑辐射网络图 (去除坐标轴，强化枢纽-节点关系)
 from sklearn.manifold import MDS
 mds = MDS(n_components=2, dissimilarity='precomputed', random_state=42, normalized_stress='auto')
 coords = mds.fit_transform(dist_matrix.astype(float))
-pos_x = coords[:, 0]
-pos_y = coords[:, 1]
-pad = max(pos_x.max() - pos_x.min(), pos_y.max() - pos_y.min()) * 0.15
-ax2.set_xlim(pos_x.min() - pad, pos_x.max() + pad)
-ax2.set_ylim(pos_y.min() - pad, pos_y.max() + pad)
+pos_x, pos_y = coords[:, 0], coords[:, 1]
 
-for k in range(N):
-    ax2.scatter(pos_x[k], pos_y[k], s=200, c='#2E86AB', zorder=5, edgecolors='white', linewidth=1.5)
-    ax2.annotate(communities[k], (pos_x[k], pos_y[k]), textcoords="offset points",
-                xytext=(0, 10), ha='center', fontsize=12, fontweight='bold')
-
-for idx, sz in station_info:
-    color = {1: '#F18F01', 2: '#A23B72', 3: '#C1121F'}[sz]
-    marker = {1: 's', 2: '^', 3: 'D'}[sz]
-    ax2.scatter(pos_x[idx], pos_y[idx], s=400, c=color, marker=marker, zorder=6,
-               edgecolors='black', linewidth=2)
-    ax2.annotate(f'{size_names[sz]}站', (pos_x[idx], pos_y[idx]),
-                textcoords="offset points", xytext=(0, -16), ha='center', fontsize=9, color=color)
-
+# 绘制连接线 (先画线，放在底层)
 for k in range(N):
     si = details['assignment'].get(k)
     if si is not None and si != k:
-        ax2.plot([pos_x[k], pos_x[si]], [pos_y[k], pos_y[si]], 'gray', alpha=0.3, linewidth=1, zorder=1)
+        sz = dict(station_info)[si]
+        line_color = station_colors[sz]
+        ax2.plot([pos_x[k], pos_x[si]], [pos_y[k], pos_y[si]], 
+                 color=line_color, alpha=0.4, linewidth=1.5, zorder=1)
+
+# 绘制未建站的小区 (灰色小圆点)
+for k in range(N):
+    if k not in dict(station_info):
+        ax2.scatter(pos_x[k], pos_y[k], s=100, c='#E0E0E0', zorder=2, edgecolors='white', linewidth=1)
+        ax2.annotate(communities[k], (pos_x[k], pos_y[k]), textcoords="offset points",
+                     xytext=(0, 8), ha='center', fontsize=9, color='#777777')
+
+# 绘制建站小区 (带光晕的大型图标)
+for idx, sz in station_info:
+    c = station_colors[sz]
+    m = station_markers[sz]
+    # 底部光晕
+    ax2.scatter(pos_x[idx], pos_y[idx], s=900, c=c, alpha=0.2, marker=m, zorder=3, edgecolors='none')
+    # 实体图标
+    ax2.scatter(pos_x[idx], pos_y[idx], s=300, c=c, marker=m, zorder=4, edgecolors='white', linewidth=2)
+    ax2.annotate(f'{communities[idx]} ({size_names[sz]})', (pos_x[idx], pos_y[idx]),
+                 textcoords="offset points", xytext=(0, -18), ha='center', fontsize=10, weight='bold', color=c)
 
 ax2.set_aspect('equal')
 ax2.axis('off')
-ax2.set_title('服务站选址与覆盖关系（MDS距离投影）', fontsize=14)
+ax2.set_title('最优服务站空间布局与辐射拓扑', fontsize=14, pad=15, weight='bold')
 
 plt.tight_layout()
 plt.savefig('figures/问题2_选址优化结果.png', dpi=300, bbox_inches='tight')
 plt.close()
 print("  [OK] figures/问题2_选址优化结果.png")
 
-# 图2：各站点利用率 + 各小区满意度
-fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
+# ---------------------------------------------------------
+# 图2：各站点利用率与各小区满意度 (改用高级棒棒糖图 Lollipop Chart)
+# ---------------------------------------------------------
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15, 6), dpi=300)
 
-# 左：站点利用率
-station_labels = [f'{communities[idx]}\n({size_names[sz]})' for idx, sz in station_info]
+# 左：站点利用率棒棒糖图 (横向，易读性更好)
+station_labels = [f'{communities[idx]}站\n({size_names[sz]})' for idx, sz in station_info]
 station_utils = [details['station_util'].get(idx, 0) for idx, _ in station_info]
-colors_bar = ['#F18F01' if u < 0.75 else '#A23B72' if u < 0.95 else '#C1121F'
-              for u in station_utils]
-bars = ax1.bar(range(len(station_labels)), station_utils, color=colors_bar, edgecolor='white')
-ax1.set_xticks(range(len(station_labels)))
-ax1.set_xticklabels(station_labels, fontsize=9)
-ax1.set_ylabel('利用率', fontsize=12)
-ax1.set_title('各站点利用率', fontsize=14)
-ax1.axhline(y=0.60, color='green', linestyle='--', alpha=0.5, label='S2=1.00阈值')
-ax1.axhline(y=0.75, color='orange', linestyle='--', alpha=0.5, label='S2=0.93阈值')
-ax1.axhline(y=0.85, color='red', linestyle='--', alpha=0.5, label='S2=0.85阈值')
-ax1.legend(fontsize=8)
-ax1.set_ylim(0, 1.2)
-for i, (u, bar) in enumerate(zip(station_utils, bars)):
-    ax1.text(i, u + 0.02, f'{u:.2f}', ha='center', fontsize=10)
-ax1.grid(True, linestyle='--', alpha=0.3, axis='y')
+y_pos_util = np.arange(len(station_labels))
 
-# 右：小区满意度
-x_pos = np.arange(N)
-satisfaction_values = details['satisfaction']
-colors_sat = ['#2E86AB' if s > 0 else '#CCCCCC' for s in satisfaction_values]
-ax2.bar(x_pos, satisfaction_values, color=colors_sat, edgecolor='white')
-ax2.set_xticks(x_pos)
-ax2.set_xticklabels(communities)
-ax2.set_xlabel('小区', fontsize=12)
-ax2.set_ylabel('综合满意度 S', fontsize=12)
-ax2.set_title('各小区服务满意度', fontsize=14)
-ax2.set_ylim(0, 1.1)
-ax2.axhline(y=np.mean(satisfaction_values[satisfaction_values > 0]), color='red',
-           linestyle='--', alpha=0.5, label=f"均值={np.mean(satisfaction_values[satisfaction_values > 0]):.3f}")
-ax2.legend(fontsize=10)
-for i, (s, bar_h) in enumerate(zip(satisfaction_values, [0]*N)):
+# 添加阈值背景色带
+ax1.axvspan(0, 0.75, color='#F0F4F8', alpha=0.5, zorder=0) # 安全区
+ax1.axvspan(0.75, 0.95, color='#FFF7E6', alpha=0.5, zorder=0) # 预警区
+ax1.axvspan(0.95, 1.2, color='#FDEAEA', alpha=0.5, zorder=0) # 超载区
+
+ax1.hlines(y=y_pos_util, xmin=0, xmax=station_utils, color=color_primary, alpha=0.7, linewidth=3, zorder=2)
+ax1.scatter(station_utils, y_pos_util, color=color_primary, s=120, zorder=3)
+
+for i, u in enumerate(station_utils):
+    ax1.text(u + 0.03, i, f'{u:.2f}', va='center', fontsize=10, weight='bold')
+
+ax1.set_yticks(y_pos_util)
+ax1.set_yticklabels(station_labels, fontsize=10)
+ax1.set_xlim(0, max(max(station_utils)*1.2, 1.1))
+ax1.set_xlabel('资源利用率', fontsize=11)
+ax1.set_title('核心站点负载状态评估', fontsize=14, pad=15, weight='bold')
+ax1.grid(True, linestyle='--', alpha=0.3, axis='x')
+ax1.spines['left'].set_visible(False)
+ax1.tick_params(axis='y', length=0)
+
+# 右：各小区满意度棒棒糖图 (纵向)
+x_pos_sat = np.arange(N)
+sat_values = details['satisfaction']
+avg_sat_nonzero = np.mean(sat_values[sat_values > 0]) if np.any(sat_values > 0) else 0
+
+ax2.vlines(x=x_pos_sat, ymin=0, ymax=sat_values, color=color_secondary, alpha=0.7, linewidth=3, zorder=2)
+ax2.scatter(x_pos_sat, sat_values, color=color_secondary, s=80, zorder=3)
+
+# 未覆盖的小区用灰色区分
+for i, s in enumerate(sat_values):
     if s > 0:
-        ax2.text(i, s + 0.02, f'{s:.3f}', ha='center', fontsize=8)
+        ax2.text(i, s + 0.03, f'{s:.2f}', ha='center', fontsize=9)
+    else:
+        ax2.scatter(i, 0, color='#CCCCCC', s=80, zorder=4)
+
+ax2.axhline(y=avg_sat_nonzero, color=color_alert, linestyle='--', alpha=0.6)
+ax2.text(N-1.5, avg_sat_nonzero + 0.02, f'均值: {avg_sat_nonzero:.3f}', color=color_alert, fontsize=10)
+
+ax2.set_xticks(x_pos_sat)
+ax2.set_xticklabels(communities, fontsize=10)
+ax2.set_ylim(0, 1.1)
+ax2.set_ylabel('综合满意度 S', fontsize=11)
+ax2.set_title('末端社区服务感知度', fontsize=14, pad=15, weight='bold')
 ax2.grid(True, linestyle='--', alpha=0.3, axis='y')
+ax2.spines['bottom'].set_visible(False)
+ax2.tick_params(axis='x', length=0)
 
 plt.tight_layout()
 plt.savefig('figures/问题2_利用率与满意度.png', dpi=300, bbox_inches='tight')
 plt.close()
 print("  [OK] figures/问题2_利用率与满意度.png")
 
-# 图3：覆盖关系热力图（距离矩阵 × 覆盖状态）
-fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
+# ---------------------------------------------------------
+# 图3：距离矩阵与覆盖关系 (雅致的单色热力与高级点阵图)
+# ---------------------------------------------------------
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15, 6), dpi=300)
 
-# 左：距离矩阵热力图
-im1 = ax1.imshow(dist_matrix, cmap='YlOrRd', aspect='auto')
+# 左：距离矩阵 (使用高级的紫蓝渐变 PuBu，拒绝高饱和色)
+im1 = ax1.imshow(dist_matrix, cmap='PuBu', aspect='auto', alpha=0.9)
 ax1.set_xticks(range(N))
 ax1.set_xticklabels(communities)
 ax1.set_yticks(range(N))
 ax1.set_yticklabels(communities)
-ax1.set_xlabel('目标小区', fontsize=12)
-ax1.set_ylabel('出发小区', fontsize=12)
-ax1.set_title('小区间距离矩阵 (m)', fontsize=14)
+ax1.set_title('区域小区间空间阻力矩阵 (m)', fontsize=14, pad=15, weight='bold')
+ax1.tick_params(axis='both', length=0)
+
+# 动态调整字体颜色，保证在深蓝色块上字迹清晰
 for i in range(N):
     for j in range(N):
-        ax1.text(j, i, f'{dist_matrix[i,j]:.0f}', ha='center', va='center',
-                fontsize=7, color='white' if dist_matrix[i,j] > 800 else 'black')
-plt.colorbar(im1, ax=ax1, shrink=0.8)
+        val = dist_matrix[i,j]
+        # 如果距离大于最大值的55%，背景较深，字体用白色；否则用深灰色
+        text_color = 'white' if val > np.max(dist_matrix) * 0.55 else '#444444'
+        font_weight = 'bold' if val > np.max(dist_matrix) * 0.55 else 'normal'
+        ax1.text(j, i, f'{val:.0f}', ha='center', va='center', 
+                 fontsize=9, color=text_color, weight=font_weight)
 
-# 右：覆盖矩阵（1=覆盖，0=未覆盖）
-coverage_matrix = np.zeros((N, N))
-for k in range(N):
-    si = details['assignment'].get(k)
-    if si is not None:
-        coverage_matrix[k, si] = 1
-        coverage_matrix[k, k] = 0.5 if si == k else 0  # 自覆盖标记
+# 给热力图加上一个细致的色标条 (Colorbar)
+cbar1 = plt.colorbar(im1, ax=ax1, shrink=0.8, aspect=20)
+cbar1.outline.set_visible(False)
+cbar1.ax.tick_params(length=0) # 隐藏色标上的刻度线
 
-im2 = ax2.imshow(coverage_matrix, cmap='RdYlGn', aspect='auto', vmin=0, vmax=1)
-ax2.set_xticks(range(N))
-ax2.set_xticklabels(communities)
+# 右：覆盖矩阵优化为点阵图 (Dot Matrix)
+# Y轴是需求小区，X轴是建站的小区
+station_indices = [idx for idx, _ in station_info]
+station_names = [f'{communities[idx]}站' for idx in station_indices]
+
+# 绘制点阵网格线
 ax2.set_yticks(range(N))
 ax2.set_yticklabels(communities)
-ax2.set_xlabel('站点所在小区', fontsize=12)
-ax2.set_ylabel('被服务小区', fontsize=12)
-ax2.set_title('服务覆盖矩阵', fontsize=14)
-for i in range(N):
-    for j in range(N):
-        label = '✓' if coverage_matrix[i,j] > 0.5 else ('○' if coverage_matrix[i,j] > 0 else '')
-        ax2.text(j, i, label, ha='center', va='center', fontsize=12)
-plt.colorbar(im2, ax=ax2, shrink=0.8)
+ax2.set_xticks(range(len(station_indices)))
+ax2.set_xticklabels(station_names)
+ax2.grid(True, linestyle='-', alpha=0.1)
+
+for y, k in enumerate(range(N)):
+    for x, si in enumerate(station_indices):
+        is_covered = (details['assignment'].get(k) == si)
+        if is_covered:
+            # 建立连接的实体圆
+            ax2.scatter(x, y, color=color_primary, s=250, zorder=3)
+        else:
+            # 未连接的空心小圆
+            ax2.scatter(x, y, facecolors='none', edgecolors='#DDDDDD', s=100, zorder=2)
+
+ax2.set_title('核心站点与末端社区的确定性映射', fontsize=14, pad=15, weight='bold')
+ax2.tick_params(axis='both', length=0)
+ax2.spines['left'].set_visible(False)
+ax2.spines['bottom'].set_visible(False)
 
 plt.tight_layout()
 plt.savefig('figures/问题2_距离与覆盖矩阵.png', dpi=300, bbox_inches='tight')

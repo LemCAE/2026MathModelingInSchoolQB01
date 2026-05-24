@@ -239,147 +239,116 @@ print("-" * 110)
 print(f"{'合计':>4} " + " ".join([f"{int(round(total_constrained[s])):>8}" for s in range(6)]) + f" {int(round(np.sum(total_constrained))):>8}")
 
 
-# 图表可视化
+# =========================================================
+# 图表可视化模块
+# =========================================================
+print("\n生成高级可视化图表...")
 
-print("\n生成可视化图表...")
+# 全局高级感排版设置
+plt.rcParams['axes.spines.top'] = False
+plt.rcParams['axes.spines.right'] = False
+plt.rcParams['axes.spines.left'] = False # 进一步弱化边框
+plt.rcParams['axes.edgecolor'] = '#555555'
+plt.rcParams['text.color'] = '#333333'
+plt.rcParams['ytick.color'] = '#555555'
+plt.rcParams['xtick.color'] = '#555555'
 
-# 图1：各小区老人数量5年变化趋势（自理、半失能、失能）
-fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
+color_self = '#8BA3C7'  # 莫兰迪蓝
+color_semi = '#C4A883'  # 莫兰迪沙金
+color_disabled = '#D17C71' # 砖红
 
-# 左：10个小区各自的老人总数变化（折线图）
-total_elderly = S_history + H_history + D_history
+# ---------------------------------------------------------
+# 图1重构：宏观演变面积图 + 微观社区增长斜率图
+# ---------------------------------------------------------
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6), dpi=300)
+
+# 左图：全局宏观系统堆叠面积图
 x_years = np.arange(6)
-colors_10 = plt.cm.tab10(np.linspace(0, 1, N))
-for k in range(N):
-    ax1.plot(x_years, total_elderly[k, :], 'o-', color=colors_10[k],
-             linewidth=1.8, markersize=5, label=f'小区{communities[k]}')
-ax1.set_xlabel('年份', fontsize=12)
-ax1.set_ylabel('老人总数（人）', fontsize=12)
-ax1.set_title('各小区老人总数变化', fontsize=14)
-ax1.set_xticks(x_years)
-ax1.set_xticklabels(['当前', '第1年', '第2年', '第3年', '第4年', '第5年'], rotation=30)
-ax1.legend(fontsize=7, ncol=2, frameon=True, loc='upper left')
-ax1.grid(True, linestyle='--', alpha=0.5)
-ax1.yaxis.set_major_locator(MaxNLocator(integer=True))
-
-# 右：10小区老人总数变化（按类型堆叠面积图）
 S_total = S_history.sum(axis=0)
 H_total = H_history.sum(axis=0)
 D_total = D_history.sum(axis=0)
 total_by_community = S_total + H_total + D_total
-ax2.plot(x_years, S_total, 'o-', color='#2E86AB', linewidth=1.5, markersize=4, label='自理')
-ax2.plot(x_years, S_total + H_total, 'o-', color='#A23B72', linewidth=1.5, markersize=4, label='半失能')
-ax2.plot(x_years, total_by_community, 'o-', color='#F18F01', linewidth=1.5, markersize=4, label='失能')
-ax2.fill_between(x_years, 0, S_total, color='#2E86AB', alpha=0.5, label='自理')
-ax2.fill_between(x_years, S_total, S_total+H_total, color='#A23B72', alpha=0.5, label='半失能')
-ax2.fill_between(x_years, S_total+H_total, total_by_community, color='#F18F01', alpha=0.5, label='失能')
-#ax2.plot(x_years, total_by_community, 'k-', linewidth=1.5, markersize=4, marker='o',color="#12C1A1", label='总计')
-ax2.set_xlabel('年份', fontsize=12)
-ax2.set_ylabel('老人总数（人）', fontsize=12)
-ax2.set_title('10小区老人总数变化趋势', fontsize=14)
-ax2.set_xticks(x_years)
-ax2.set_xticklabels(['当前', '第1年', '第2年', '第3年', '第4年', '第5年'], rotation=30)
-ax2.legend(fontsize=10, frameon=True)
-ax2.grid(True, linestyle='--', alpha=0.3, axis='y')
+
+ax1.fill_between(x_years, 0, S_total, color=color_self, alpha=0.9, label='自理老人', edgecolor='none')
+ax1.fill_between(x_years, S_total, S_total+H_total, color=color_semi, alpha=0.9, label='半失能老人', edgecolor='none')
+ax1.fill_between(x_years, S_total+H_total, total_by_community, color=color_disabled, alpha=0.9, label='失能老人', edgecolor='none')
+
+ax1.set_title('全局系统：老人健康状态整体流转规模', fontsize=14, pad=20, weight='bold')
+ax1.set_xticks(x_years)
+ax1.set_xticklabels(['当前', '第1年', '第2年', '第3年', '第4年', '第5年'])
+ax1.legend(fontsize=10, frameon=False, loc='upper left')
+ax1.grid(True, linestyle='-', alpha=0.15, axis='y')
+ax1.tick_params(axis='y', length=0) # 隐藏Y轴刻度线突起
+
+# 右图：微观个体增长斜率图 (Slope Chart)
+total_elderly = S_history + H_history + D_history
+ax2.set_xlim(-0.5, 1.5)
+ax2.set_xticks([0, 1])
+ax2.set_xticklabels(['当前基期', '第5年末预测期'], fontsize=11, weight='bold')
+ax2.set_title('局部演化：各小区总老年人口增长斜率', fontsize=14, pad=20, weight='bold')
+ax2.spines['bottom'].set_visible(False) # 斜率图不需要底边
+ax2.axes.get_yaxis().set_visible(False) # 隐藏传统的Y轴
+
+colors_10 = plt.cm.tab20c(np.linspace(0, 1, N))
+
+for k in range(N):
+    y0 = total_elderly[k, 0]
+    y5 = total_elderly[k, 5]
+    # 画连线
+    ax2.plot([0, 1], [y0, y5], color=colors_10[k], linewidth=2.5, marker='o', markersize=6, alpha=0.85)
+    # 左侧文字标签 (小区名 + 起始人数)
+    ax2.text(-0.05, y0, f'{communities[k]}区: {int(y0)}人', color='#555555', ha='right', va='center', fontsize=10)
+    # 右侧文字标签 (终点人数 + 增长率)
+    growth_rate = (y5 - y0) / y0 * 100
+    ax2.text(1.05, y5, f'{int(y5)}人 (+{growth_rate:.1f}%)', color=colors_10[k], ha='left', va='center', fontsize=10, weight='bold')
 
 plt.tight_layout()
-plt.savefig('figures/问题1_老人数量变化趋势.png', dpi=300, bbox_inches='tight')
+plt.savefig('figures/问题1_老人数量宏微观演变.png', dpi=300, bbox_inches='tight')
 plt.close()
-print("  [OK] figures/问题1_老人数量变化趋势.png")
+print("  [OK] figures/问题1_老人数量宏微观演变.png")
 
-# 图2：第5年末各小区理论需求 vs 约束需求对比
-fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
+# ---------------------------------------------------------
+# 新增图表：详细需求分布矩阵 (完美替代原论文表3与表4)
+# ---------------------------------------------------------
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(16, 7), dpi=300)
 
-# 左：各小区服务需求总量对比
-x_pos = np.arange(N)
-width = 0.35
-t_demand_total = theoretical_demand.sum(axis=1)
-c_demand_total = constrained_demand.sum(axis=1)
+# 定义一个绘制漂亮数据矩阵的内部函数
+def plot_demand_matrix(ax, data, title, cmap_name):
+    # 使用纯净的配色方案
+    im = ax.imshow(data, aspect='auto', cmap=cmap_name, alpha=0.85)
+    ax.set_xticks(range(6))
+    ax.set_xticklabels(services, fontsize=11, rotation=30, ha='right')
+    ax.set_yticks(range(N))
+    ax.set_yticklabels([f'{c}区' for c in communities], fontsize=11)
+    ax.set_title(title, fontsize=14, pad=20, weight='bold')
+    ax.tick_params(axis='both', length=0)
+    
+    # 遍历矩阵，填入具体数值
+    # 为了防止颜色过深看不清字，做亮度判断反转字体颜色
+    max_val = np.max(data)
+    for i in range(N):
+        for j in range(6):
+            val = data[i, j]
+            # 阈值判断：如果数值大于最大值的50%，用白字，否则用深灰字
+            text_color = 'white' if val > max_val * 0.55 else '#333333'
+            ax.text(j, i, f"{int(val):,}", ha='center', va='center', 
+                    color=text_color, fontsize=9.5, weight='bold' if val > max_val*0.55 else 'normal')
+    return im
 
-bars1 = ax1.bar(x_pos - width/2, t_demand_total, width, color='#2E86AB', alpha=0.85, label='理论需求')
-bars2 = ax1.bar(x_pos + width/2, c_demand_total, width, color='#F18F01', alpha=0.85, label='约束需求')
-ax1.set_xlabel('小区', fontsize=12)
-ax1.set_ylabel('月服务总需求（次/月）', fontsize=12)
-ax1.set_title('第5年末各小区服务需求对比', fontsize=14)
-ax1.set_xticks(x_pos)
-ax1.set_xticklabels(communities)
-ax1.legend(fontsize=10)
-ax1.grid(True, linestyle='--', alpha=0.3, axis='y')
+# 左图：理论需求矩阵 (使用莫兰迪蓝/绿渐变)
+im1 = plot_demand_matrix(ax1, theoretical_demand, '第5年末理论月服务需求矩阵 (次/月)', 'PuBu')
+cbar1 = plt.colorbar(im1, ax=ax1, shrink=0.8, aspect=30)
+cbar1.outline.set_visible(False)
 
-# 标注缩减率
-for k in range(N):
-    red = (1 - c_demand_total[k] / t_demand_total[k]) * 100
-    if red > 0.5:
-        ax1.annotate(f'-{red:.1f}%', (x_pos[k], c_demand_total[k] + 50),
-                    ha='center', fontsize=8, color='#C1121F')
-
-# 右：各项服务需求分布
-service_theo = theoretical_demand.sum(axis=0)
-service_const = constrained_demand.sum(axis=0)
-x_s = np.arange(6)
-width_s = 0.35
-ax2.bar(x_s - width_s/2, service_theo, width_s, color='#2E86AB', alpha=0.85, label='理论需求')
-ax2.bar(x_s + width_s/2, service_const, width_s, color='#F18F01', alpha=0.85, label='约束需求')
-ax2.set_xlabel('服务项目', fontsize=12)
-ax2.set_ylabel('月服务总需求（次/月）', fontsize=12)
-ax2.set_title('各项服务月需求总量对比', fontsize=14)
-ax2.set_xticks(x_s)
-ax2.set_xticklabels(services, fontsize=9)
-ax2.legend(fontsize=10)
-ax2.grid(True, linestyle='--', alpha=0.3, axis='y')
+# 右图：约束需求矩阵 (使用暖色调/秋色系，与理论产生对比)
+im2 = plot_demand_matrix(ax2, constrained_demand, '消费约束后有效月服务需求矩阵 (次/月)', 'YlOrBr')
+cbar2 = plt.colorbar(im2, ax=ax2, shrink=0.8, aspect=30)
+cbar2.outline.set_visible(False)
 
 plt.tight_layout()
-plt.savefig('figures/问题1_服务需求对比.png', dpi=300, bbox_inches='tight')
+plt.savefig('figures/问题1_服务需求详细分布矩阵.png', dpi=300, bbox_inches='tight')
 plt.close()
-print("  [OK] figures/问题1_服务需求对比.png")
-
-# 图3：三类老人结构变化热力图
-fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
-
-# 左：各小区当前老人结构
-structure_current = np.zeros((N, 3))
-for k in range(N):
-    total_k = S_history[k, 0] + H_history[k, 0] + D_history[k, 0]
-    structure_current[k, 0] = S_history[k, 0] / total_k * 100
-    structure_current[k, 1] = H_history[k, 0] / total_k * 100
-    structure_current[k, 2] = D_history[k, 0] / total_k * 100
-
-im1 = ax1.imshow(structure_current.T, aspect='auto', cmap='YlOrRd', vmin=0, vmax=100)
-ax1.set_xticks(range(N))
-ax1.set_xticklabels(communities)
-ax1.set_yticks(range(3))
-ax1.set_yticklabels(['自理', '半失能', '失能'])
-ax1.set_title('当前老人结构 (%)', fontsize=14)
-for i in range(3):
-    for j in range(N):
-        ax1.text(j, i, f'{structure_current[j, i]:.1f}', ha='center', va='center',
-                fontsize=8, color='white' if structure_current[j, i] > 50 else 'black')
-plt.colorbar(im1, ax=ax1, shrink=0.8)
-
-# 右：第5年末各小区老人结构
-structure_y5 = np.zeros((N, 3))
-for k in range(N):
-    total_k = S_history[k, 5] + H_history[k, 5] + D_history[k, 5]
-    structure_y5[k, 0] = S_history[k, 5] / total_k * 100
-    structure_y5[k, 1] = H_history[k, 5] / total_k * 100
-    structure_y5[k, 2] = D_history[k, 5] / total_k * 100
-
-im2 = ax2.imshow(structure_y5.T, aspect='auto', cmap='YlOrRd', vmin=0, vmax=100)
-ax2.set_xticks(range(N))
-ax2.set_xticklabels(communities)
-ax2.set_yticks(range(3))
-ax2.set_yticklabels(['自理', '半失能', '失能'])
-ax2.set_title('第5年末老人结构 (%)', fontsize=14)
-for i in range(3):
-    for j in range(N):
-        ax2.text(j, i, f'{structure_y5[j, i]:.1f}', ha='center', va='center',
-                fontsize=8, color='white' if structure_y5[j, i] > 50 else 'black')
-plt.colorbar(im2, ax=ax2, shrink=0.8)
-
-plt.tight_layout()
-plt.savefig('figures/问题1_老人结构热力图.png', dpi=300, bbox_inches='tight')
-plt.close()
-print("  [OK] figures/问题1_老人结构热力图.png")
+print("  [OK] figures/问题1_服务需求详细分布矩阵.png (已替代原表3、表4)")
 
 
 # 保存结果到CSV

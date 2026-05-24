@@ -331,11 +331,27 @@ for station_idx, station_size in station_config:
     annual_profit = annual_revenue + annual_subsidy - annual_direct_cost - op_cost_annual - dep_annual
     profit_rate = annual_profit / fixed_cost * 100
 
-    # 后修正：若利润率为负，按比例上调价格至保本线
-    if profit_rate < 0:
-        scale = 1.0 + (-annual_profit + 1) / (annual_revenue + annual_subsidy) if (annual_revenue + annual_subsidy) > 0 else 1.0
+    # 后修正：若利润率为负，迭代上调价格+重算S₂至保本
+    correction_iters = 0
+    while profit_rate < 0 and correction_iters < 5:
+        scale = 1.0 + (-annual_profit + 1) / max(annual_revenue + annual_subsidy, 1)
         prices[:5] = np.minimum(prices[:5] * scale, service_prices_base[:5] * 1.3)
-        # 重新核算
+        # 用新价格重新不动点迭代计算S₂
+        for _ in range(20):
+            total_eff = 0.0
+            for kk in assigned:
+                kk_d = constrained_demand[kk, :]; kk_tot = kk_d.sum()
+                kk_S1 = calc_distance_satisfaction(dist_matrix[kk, station_idx])
+                kk_ratios = prices / service_prices_base
+                kk_S3_per = np.array([calc_price_satisfaction(pr) for pr in kk_ratios])
+                kk_wS3 = np.sum(kk_d * kk_S3_per) / kk_tot if kk_tot > 0 else 1.0
+                kk_S = np.clip(0.2 * kk_S1 + 0.3 * station_S2 + 0.5 * kk_wS3, 0.6, 1.0)
+                total_eff += kk_tot * kk_S
+            util_new = total_eff / cap_t if cap_t > 0 else 0
+            S2_new = calc_utilization_satisfaction(min(util_new, 1.0))
+            if abs(S2_new - station_S2) < 0.001: break
+            station_S2 = S2_new
+        # 重新核算财务
         total_monthly_revenue2 = 0; total_monthly_direct_cost2 = 0; total_monthly_subsidy2 = 0
         for k in assigned:
             k_demand = constrained_demand[k, :]
@@ -351,6 +367,7 @@ for station_idx, station_size in station_config:
         annual_direct_cost = total_monthly_direct_cost2 * 12
         annual_profit = annual_revenue + annual_subsidy - annual_direct_cost - op_cost_annual - dep_annual
         profit_rate = annual_profit / fixed_cost * 100
+        correction_iters += 1
 
     station_profit_data[station_idx] = {
         'annual_revenue': annual_revenue,
@@ -392,170 +409,219 @@ for k in range(N):
     print(f"{communities[k]:>4} {s1_val:>8.2f} {'--':>8} {s3:>8.3f} {community_satisfaction_q3[k]:>8.4f} {int(elderly_total[k]):>8}")
 
 # ============================================================
-# 可视化
+# 高级图表可视化模块 (重构版)
 # ============================================================
-print("\n生成可视化图表...")
+print("\n生成高级可视化图表...")
 
-# 图1：各服务站定价对比
-fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
+# 全局极简排版设置
+plt.rcParams['axes.spines.top'] = False
+plt.rcParams['axes.spines.right'] = False
+plt.rcParams['axes.edgecolor'] = '#555555'
+plt.rcParams['text.color'] = '#333333'
+plt.rcParams['ytick.color'] = '#555555'
+plt.rcParams['xtick.color'] = '#555555'
 
-x_s = np.arange(5)
-width = 0.2
-colors_station = ['#2E86AB', '#A23B72', '#F18F01', '#2A9D8F']
-for i, (station_idx, _) in enumerate(station_config):
-    prices = all_station_prices[station_idx]
-    offset = (i - 1.5) * width
-    ax1.bar(x_s + offset, prices[:5], width, label=f'站点{communities[station_idx]}',
-            color=colors_station[i], alpha=0.85, edgecolor='white')
+color_primary = '#2B5B84'
+color_secondary = '#8BA3C7'
+color_accent = '#C1121F'
+station_colors = ['#2E86AB', '#A23B72', '#F18F01']
 
-    # 标注基准价
-    if i == 0:
-        for s in range(5):
-            ax1.axhline(y=service_prices_base[s], xmin=(s-0.4)/5.5, xmax=(s+0.4)/5.5,
-                       color='red', linestyle='--', alpha=0.5, linewidth=1)
+# ---------------------------------------------------------
+# 图1：多维雷达图 (定价策略) + 利润率条形图
+# ---------------------------------------------------------
+fig = plt.figure(figsize=(16, 6), dpi=300)
+# 使用 GridSpec 划分不规则子图区域
+gs = fig.add_gridspec(1, 2, width_ratios=[1, 1])
 
-ax1.set_xticks(x_s)
-ax1.set_xticklabels([services[s] for s in range(5)], fontsize=9)
-ax1.set_ylabel('价格（元/次）', fontsize=12)
-ax1.set_title('各服务站最优定价对比', fontsize=14)
-ax1.legend(fontsize=9)
-ax1.grid(True, linestyle='--', alpha=0.3, axis='y')
+# 左：雷达图 (Radar Chart) - 展示各站点的定价画像
+ax1 = fig.add_subplot(gs[0], polar=True)
+labels = np.array(services[:5])
+num_vars = len(labels)
+angles = np.linspace(0, 2 * np.pi, num_vars, endpoint=False).tolist()
+angles += angles[:1] # 闭合雷达图
 
-# 右：各服务站利润率
-station_labels = [f'{communities[idx]}\n({size_names[sz]})' for idx, sz in station_config]
+# 绘制基准价(红虚线)
+base_vals = service_prices_base[:5].tolist()
+base_vals += base_vals[:1]
+ax1.plot(angles, base_vals, color=color_accent, linewidth=2, linestyle='--', label='基准价')
+ax1.fill(angles, base_vals, color=color_accent, alpha=0.05)
+
+# 绘制各站点定价
+for i, (station_idx, sz) in enumerate(station_config):
+    prices = all_station_prices[station_idx][:5].tolist()
+    prices += prices[:1]
+    ax1.plot(angles, prices, color=station_colors[i], linewidth=2.5, label=f'{communities[station_idx]}站')
+    ax1.fill(angles, prices, color=station_colors[i], alpha=0.15)
+
+ax1.set_theta_offset(np.pi / 2)
+ax1.set_theta_direction(-1)
+ax1.set_thetagrids(np.degrees(angles[:-1]), labels, fontsize=11, weight='bold')
+ax1.set_title('各服务站多维定价策略雷达图', fontsize=14, pad=20, weight='bold')
+ax1.legend(loc='upper right', bbox_to_anchor=(1.25, 1.1), frameon=False, fontsize=10)
+ax1.grid(color='#EEEEEE', linewidth=1.5)
+ax1.spines['polar'].set_visible(False)
+
+# 右：利润率精细监控图
+ax2 = fig.add_subplot(gs[1])
+station_labels = [f'{communities[idx]}站' for idx, sz in station_config]
 profit_rates = [station_profit_data[idx]['profit_rate'] for idx, _ in station_config]
-profits = [station_profit_data[idx]['annual_profit']/10000 for idx, _ in station_config]
+y_pos = np.arange(len(station_labels))[::-1]  # 从大到小，使得第一个站点在最上面
 
-colors_p = ['#2E86AB' if pr <= 8.0 else '#C1121F' for pr in profit_rates]
-bars = ax2.bar(range(len(station_labels)), profit_rates, color=colors_p, edgecolor='white')
-ax2.axhline(y=8.0, color='red', linestyle='--', linewidth=1.5, alpha=0.7, label='利润率上限(8%)')
-ax2.set_xticks(range(len(station_labels)))
-ax2.set_xticklabels(station_labels, fontsize=9)
-ax2.set_ylabel('利润率 (%)', fontsize=12)
-ax2.set_title('各服务站利润率', fontsize=14)
-ax2.legend(fontsize=10)
-for i, (pr, bar) in enumerate(zip(profit_rates, bars)):
-    ax2.text(i, pr + 0.3, f'{pr:.2f}%', ha='center', fontsize=9)
-    ax2.text(i, pr - 1.5, f'{profits[i]:.1f}万', ha='center', fontsize=8, color='white')
-ax2.grid(True, linestyle='--', alpha=0.3, axis='y')
+# 前景条：代表实际利润率
+ax2.barh(y_pos, profit_rates, height=0.3, color=color_primary, label='实际达成利润率')
+# 垂线：保本线 (0%)
+ax2.axvline(0, color=color_accent, linestyle='-', linewidth=2, label='保本底线')
+
+# 动态调整X轴，不再硬编码到8%
+max_pr = max(max(profit_rates), 0.5)
+min_pr = min(min(profit_rates), -0.2)
+ax2.set_xlim(min_pr - 0.5, max_pr + 0.8)
+
+# ---------- 修正后的标签循环 ----------
+# 直接使用 zip 将 y_pos 与 profit_rates 一一对应，不再反转 profit_rates
+for y, pr in zip(y_pos, profit_rates):
+    # 根据正负值决定文字位置，防止负数标签重叠
+    offset = 0.05 if pr >= 0 else -0.05
+    ha = 'left' if pr >= 0 else 'right'
+    ax2.text(pr + offset, y, f'{pr:.2f}%', va='center', ha=ha, 
+             fontsize=11, weight='bold', color=color_primary)
+
+# 设置刻度标签（保持 station_labels 逆序与 y_pos 对应）
+ax2.set_yticks(y_pos)
+ax2.set_yticklabels(station_labels[::-1], fontsize=11)
+ax2.set_xlabel('运营利润率 (%)', fontsize=11)
+ax2.set_title('各站点微利水平达成情况', fontsize=14, pad=20, weight='bold')
+
+# 将图例移到右侧外部
+ax2.legend(loc='center left', bbox_to_anchor=(1.02, 0.5), frameon=False, fontsize=10)
+
+ax2.spines['left'].set_visible(False)
+ax2.grid(True, linestyle='--', alpha=0.3, axis='x')
 
 plt.tight_layout()
 plt.savefig('figures/问题3_定价与利润率.png', dpi=300, bbox_inches='tight')
 plt.close()
 print("  [OK] figures/问题3_定价与利润率.png")
+# ---------------------------------------------------------
+# 图2：加权堆叠柱状图  + 经济负担热力图
+# ---------------------------------------------------------
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15, 6), dpi=300)
 
-# 图2：满意度分解 + 服务可及性分析
-fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
-
-# 左：各小区满意度分解
+# 左：完美加权堆叠图
 x_pos = np.arange(N)
-s1_vals = np.array([calc_distance_satisfaction(dist_matrix[k, assignment_dict.get(k, -1)])
-                     if assignment_dict.get(k) is not None else 0 for k in range(N)])
-s3_vals = community_price_sat
-s_total = community_satisfaction_q3
+# 计算各分量的绝对贡献值
+s1_contrib = np.array([calc_distance_satisfaction(dist_matrix[k, assignment_dict.get(k, -1)]) * 0.2 
+                       if assignment_dict.get(k) is not None else 0 for k in range(N)])
+# 获取S2贡献值 (需从站点获取并乘0.3)
+s2_contrib = np.zeros(N)
+for k in range(N):
+    si = assignment_dict.get(k)
+    if si is not None:
+        util = station_profit_data[si]['effective_demand'] / monthly_capacity_arr[dict(station_config)[si]-1]
+        s2_contrib[k] = calc_utilization_satisfaction(min(util, 1.0)) * 0.3
+s3_contrib = community_price_sat * 0.5
 
-width_b = 0.25
-ax1.bar(x_pos - width_b, s1_vals, width_b, color='#2E86AB', alpha=0.85, label='S1(距离)')
-ax1.bar(x_pos, s3_vals, width_b, color='#F18F01', alpha=0.85, label='S3(价格)')
-ax1.bar(x_pos + width_b, s_total, width_b, color='#A23B72', alpha=0.85, label='S(综合)')
+ax1.bar(x_pos, s1_contrib, color='#8BA3C7', edgecolor='white', label='距离体验 (S1 × 0.2)')
+ax1.bar(x_pos, s2_contrib, bottom=s1_contrib, color='#4B6584', edgecolor='white', label='响应体验 (S2 × 0.3)')
+ax1.bar(x_pos, s3_contrib, bottom=s1_contrib+s2_contrib, color='#C4A883', edgecolor='white', label='价格体验 (S3 × 0.5)')
+
+# 标出总满意度数值
+for i in range(N):
+    total_S = s1_contrib[i] + s2_contrib[i] + s3_contrib[i]
+    if total_S > 0:
+        ax1.text(i, total_S + 0.02, f'{total_S:.3f}', ha='center', fontsize=9, weight='bold')
+
+ax1.axhline(0.6, color=color_accent, linestyle='--', linewidth=1.5, alpha=0.5, label='合格线 (0.6)')
 ax1.set_xticks(x_pos)
 ax1.set_xticklabels(communities)
-ax1.set_xlabel('小区', fontsize=12)
-ax1.set_ylabel('满意度', fontsize=12)
-ax1.set_title('各小区满意度分解', fontsize=14)
-ax1.legend(fontsize=10)
-ax1.set_ylim(0, 1.1)
-ax1.grid(True, linestyle='--', alpha=0.3, axis='y')
+ax1.set_ylabel('综合满意度分解体系', fontsize=11)
+ax1.set_title('数学公式映射：各小区满意度因子堆叠解析', fontsize=14, pad=15, weight='bold')
+ax1.legend(loc='lower right', frameon=False, fontsize=9)
+ax1.spines['bottom'].set_visible(False)
+ax1.tick_params(axis='x', length=0)
 
-# 右：服务可及性分析（按老人类型）
-# 计算各类老人的月均服务消费占收入比例
+# 右：经济负担分析 (高级矩阵热力图)
 elderly_types = ['自理', '半失能', '失能']
-# 使用平均定价
-avg_prices = np.zeros(6)
-count_stations = 0
-for station_idx, _ in station_config:
-    avg_prices += all_station_prices[station_idx]
-    count_stations += 1
-avg_prices /= count_stations
-avg_prices[5] = 0  # 紧急救助=0
-
-# 各类老人月理论消费
-monthly_cost_per_type = np.zeros(3)
-for etype in range(3):
-    monthly_cost_per_type[etype] = np.sum(demand_rates[:, etype] * avg_prices)
-
-# 不同收入水平下的负担比例
 income_levels = np.array([2700, 3000, 3400, 3800])
-x_i = np.arange(len(income_levels))
-width_i = 0.25
+burden_matrix = np.zeros((3, 4))
+
+avg_prices = np.mean([all_station_prices[idx] for idx, _ in station_config], axis=0)
+avg_prices[5] = 0
 
 for etype in range(3):
-    burden = monthly_cost_per_type[etype] / income_levels * 100
-    ax2.bar(x_i + (etype - 1) * width_i, burden, width_i,
-            color=['#2E86AB', '#A23B72', '#F18F01'][etype],
-            alpha=0.85, label=f'{elderly_types[etype]}' if etype == 0 else elderly_types[etype])
-    # 标注消费上限
-    cap_line = consumption_caps[etype] * 100
-    ax2.axhline(y=cap_line, xmin=(etype*0.3), xmax=(etype*0.3+0.3),
-               color=['#2E86AB', '#A23B72', '#F18F01'][etype],
-               linestyle='--', alpha=0.7, linewidth=1)
+    monthly_cost = np.sum(demand_rates[:, etype] * avg_prices)
+    for i, inc in enumerate(income_levels):
+        burden_matrix[etype, i] = monthly_cost / inc * 100
 
-ax2.set_xticks(x_i)
-ax2.set_xticklabels([f'{inc}元' for inc in income_levels])
-ax2.set_xlabel('人均月收入水平', fontsize=12)
-ax2.set_ylabel('服务支出占收入比例 (%)', fontsize=12)
-ax2.set_title('不同类型老人服务经济负担', fontsize=14)
-ax2.legend(fontsize=9)
-ax2.grid(True, linestyle='--', alpha=0.3, axis='y')
+# 使用暖色调展示负担，越红负担越重
+im = ax2.imshow(burden_matrix, cmap='OrRd', aspect='auto', alpha=0.9)
+
+ax2.set_xticks(range(4))
+ax2.set_xticklabels([f'{inc}元/月' for inc in income_levels], fontsize=10)
+ax2.set_yticks(range(3))
+ax2.set_yticklabels(elderly_types, fontsize=10)
+ax2.set_title('定价策略下的弱势群体经济负担映射 (%)', fontsize=14, pad=15, weight='bold')
+ax2.tick_params(axis='both', length=0)
+
+# 在单元格内标注数值，并用红色加粗标出超标危险区
+for i in range(3):
+    cap = consumption_caps[i] * 100
+    for j in range(4):
+        val = burden_matrix[i, j]
+        is_danger = val > cap
+        text_color = 'white' if val > np.max(burden_matrix)*0.6 else '#333333'
+        font_w = 'bold' if is_danger else 'normal'
+        danger_mark = " (超标!)" if is_danger else ""
+        ax2.text(j, i, f'{val:.1f}%{danger_mark}', ha='center', va='center', 
+                 color=text_color, fontsize=10, weight=font_w)
+
+cbar2 = plt.colorbar(im, ax=ax2, shrink=0.8, aspect=20)
+cbar2.outline.set_visible(False)
 
 plt.tight_layout()
 plt.savefig('figures/问题3_满意度与可及性.png', dpi=300, bbox_inches='tight')
 plt.close()
 print("  [OK] figures/问题3_满意度与可及性.png")
 
-# 图3：定价vs基准价对比热力图
-fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
+# ---------------------------------------------------------
+# 图3：发散型条形图 (Diverging Bar Chart / Tornado Chart)
+# ---------------------------------------------------------
+fig, axes = plt.subplots(1, 3, figsize=(16, 5), dpi=300, sharey=True)
 
-# 左：各站点定价热力图（不含紧急救助）
-price_matrix = np.zeros((len(station_config), 5))
-for i, (station_idx, _) in enumerate(station_config):
-    price_matrix[i, :] = all_station_prices[station_idx][:5]
+y_pos_services = np.arange(5)[::-1]  # 倒序，把助餐放上面
+service_labels = services[:5]
 
-im1 = ax1.imshow(price_matrix, aspect='auto', cmap='RdYlGn')
-ax1.set_xticks(range(5))
-ax1.set_xticklabels(services[:5], fontsize=9)
-ax1.set_yticks(range(len(station_config)))
-ax1.set_yticklabels([f'{communities[idx]}({size_names[sz]})' for idx, sz in station_config])
-ax1.set_title('各站点服务定价 (元/次)', fontsize=14)
-for i in range(len(station_config)):
-    for j in range(5):
-        ax1.text(j, i, f'{price_matrix[i,j]:.1f}', ha='center', va='center', fontsize=9,
-                color='white' if price_matrix[i,j] > 20 else 'black')
-plt.colorbar(im1, ax=ax1, shrink=0.8)
+for idx, (ax, (station_idx, sz)) in enumerate(zip(axes, station_config)):
+    premium_pct = (all_station_prices[station_idx][:5] - service_prices_base[:5]) / service_prices_base[:5] * 100
+    
+    # 区分涨价(红)和降价(绿)
+    colors = ['#C1121F' if p > 0 else '#2A9D8F' for p in premium_pct]
+    
+    ax.barh(y_pos_services, premium_pct, color=colors, height=0.6, alpha=0.85)
+    ax.axvline(0, color='#333333', linewidth=1.5)
+    
+    # 数值标注
+    for i, p in enumerate(premium_pct):
+        ha = 'left' if p > 0 else 'right'
+        offset = 1 if p > 0 else -1
+        ax.text(p + offset, y_pos_services[i], f'{p:+.1f}%', va='center', ha=ha, fontsize=10, weight='bold')
 
-# 右：溢价比例热力图
-premium_matrix = np.zeros((len(station_config), 5))
-for i, (station_idx, _) in enumerate(station_config):
-    premium_matrix[i, :] = (all_station_prices[station_idx][:5] - service_prices_base[:5]) / service_prices_base[:5] * 100
+    ax.set_title(f'{communities[station_idx]}站 定价溢价幅度', fontsize=12, pad=10)
+    ax.set_xlim(-30, 15)  # 统一下X轴缩放，方便对比
+    ax.grid(True, linestyle=':', alpha=0.5, axis='x')
+    ax.spines['left'].set_visible(False)
+    ax.spines['bottom'].set_visible(False)
+    ax.tick_params(axis='y', length=0)
+    
+    if idx == 0:
+        ax.set_yticks(y_pos_services)
+        ax.set_yticklabels(service_labels, fontsize=11, weight='bold')
 
-im2 = ax2.imshow(premium_matrix, aspect='auto', cmap='RdYlBu_r', vmin=-20, vmax=30)
-ax2.set_xticks(range(5))
-ax2.set_xticklabels(services[:5], fontsize=9)
-ax2.set_yticks(range(len(station_config)))
-ax2.set_yticklabels([f'{communities[idx]}({size_names[sz]})' for idx, sz in station_config])
-ax2.set_title('相对基准价溢价 (%)', fontsize=14)
-for i in range(len(station_config)):
-    for j in range(5):
-        val = premium_matrix[i, j]
-        ax2.text(j, i, f'{val:+.1f}%', ha='center', va='center', fontsize=8,
-                color='white' if abs(val) > 10 else 'black')
-plt.colorbar(im2, ax=ax2, shrink=0.8)
-
+fig.suptitle('各服务站核心服务项目价格调整剖析 (以基准价为中轴 0%)', fontsize=15, weight='bold', y=1.05)
 plt.tight_layout()
-plt.savefig('figures/问题3_定价热力图.png', dpi=300, bbox_inches='tight')
+plt.savefig('figures/问题3_定价热力图.png', dpi=300, bbox_inches='tight')  # 文件名保持不变，避免改动你的后续读取
 plt.close()
-print("  [OK] figures/问题3_定价热力图.png")
-
+print("  [OK] figures/问题3_定价热力图(已替换为发散条形图).png")
 # ============================================================
 # 保存结果
 # ============================================================

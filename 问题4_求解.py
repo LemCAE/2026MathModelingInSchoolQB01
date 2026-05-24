@@ -423,7 +423,7 @@ for scenario_name, params in scenarios.items():
 
     print(f"  选址结果: {n_stations}个站点, 成本={cost:.0f}万, 覆盖率={cov*100:.1f}%, 满意度={avg_sat:.4f}")
 
-    # Q3: 定价优化
+    # Q3: 定价优化（DE寻价 + 不动点S2核算利润）
     station_config_s = details['station_sizes']
     assignment_s = details['assignment']
 
@@ -434,29 +434,121 @@ for scenario_name, params in scenarios.items():
 
     for idx, sz in station_config_s:
         assigned = [k for k, si in assignment_s.items() if si == idx]
-        opt_prices, opt_sat, pr, ar, asub, adc, profit = optimize_pricing_for_station(
+        # DE寻优（内部用近似S2，快速找到价格方向）
+        opt_prices, _, _, _, _, _, _ = optimize_pricing_for_station(
             idx, sz, assigned, constrained_demand_s, daily_op_cost_s
         )
         station_prices[idx] = opt_prices
-        station_pr[idx] = {'profit_rate': pr, 'annual_revenue': ar,
-                           'annual_subsidy': asub, 'annual_profit': profit}
-        total_subsidy += asub
-        total_profit += profit
 
-    # 社区满意度
+        # 用不动点S2精确核算利润（与独立Q3一致）
+        op_annual = daily_op_cost_s[sz-1] * 365
+        dep_annual = build_costs[sz-1] * 10000 / depreciation_years
+        fixed_cost = op_annual + dep_annual
+        cap_t = monthly_capacity_arr[sz-1]
+        prices = opt_prices.copy()
+
+        # 不动点S2迭代
+        raw_load = sum(constrained_demand_s[k, :].sum() for k in assigned)
+        s2_val = calc_utilization_satisfaction(min(raw_load / cap_t, 1.0) if cap_t > 0 else 0.1)
+        for _ in range(30):
+            eff_all = 0.0
+            for kk in assigned:
+                kk_d = constrained_demand_s[kk, :]; kk_tot = kk_d.sum()
+                kk_S1 = calc_distance_satisfaction(dist_matrix[kk, idx])
+                kk_rat = prices / (service_prices_base + 1e-10)
+                kk_wS3 = np.sum(kk_d * np.array([calc_price_satisfaction(p) for p in kk_rat])) / kk_tot if kk_tot > 0 else 1.0
+                kk_S = np.clip(0.2 * kk_S1 + 0.3 * s2_val + 0.5 * kk_wS3, 0.6, 1.0)
+                eff_all += kk_tot * kk_S
+            u_new = eff_all / cap_t if cap_t > 0 else 0
+            s2_new = calc_utilization_satisfaction(min(u_new, 1.0))
+            if abs(s2_new - s2_val) < 0.001: break
+            s2_val = s2_new
+
+        # 精确核算
+        total_m_rev = 0.0; total_m_cost = 0.0; total_m_sub = 0.0
+        for k in assigned:
+            kd = constrained_demand_s[k, :]
+            S_k = np.clip(0.2 * calc_distance_satisfaction(dist_matrix[k, idx]) + 0.3 * s2_val + 0.5 * 1.0, 0.6, 1.0)
+            for si in range(6):
+                eff = kd[si] * S_k
+                total_m_rev += eff * prices[si]
+                total_m_cost += eff * service_costs_base[si]
+                if si < 5: total_m_sub += eff * 2
+        m_sub = min(total_m_sub, daily_subsidy_caps[sz] * 30)
+        a_rev = total_m_rev * 12; a_sub = m_sub * 12; a_cost = total_m_cost * 12
+        a_profit = a_rev + a_sub - a_cost - op_annual - dep_annual
+        prate = a_profit / fixed_cost * 100
+
+        # 后修正：微负利润上调价格
+        corr = 0
+        while a_profit < 0 and corr < 5:
+            scale = 1.0 + (-a_profit + 1) / max(a_rev + a_sub, 1)
+            prices = np.minimum(prices * scale, service_prices_base * 1.3)
+            # 重算S2 + 财务
+            s2_c = calc_utilization_satisfaction(min(raw_load / cap_t, 1.0) if cap_t > 0 else 0.1)
+            for _ in range(20):
+                eff_c = 0.0
+                for kk in assigned:
+                    kk_d = constrained_demand_s[kk, :]; kk_t = kk_d.sum()
+                    kk_wS3 = np.sum(kk_d * np.array([calc_price_satisfaction(p) for p in (prices / (service_prices_base + 1e-10))])) / kk_t if kk_t > 0 else 1.0
+                    kk_S = np.clip(0.2 * calc_distance_satisfaction(dist_matrix[kk, idx]) + 0.3 * s2_c + 0.5 * kk_wS3, 0.6, 1.0)
+                    eff_c += kk_t * kk_S
+                u_c = eff_c / cap_t if cap_t > 0 else 0; s2_c_new = calc_utilization_satisfaction(min(u_c, 1.0))
+                if abs(s2_c_new - s2_c) < 0.001: break
+                s2_c = s2_c_new
+            total_m_rev = 0.0; total_m_cost = 0.0; total_m_sub = 0.0
+            for k in assigned:
+                kd = constrained_demand_s[k, :]
+                S_k = np.clip(0.2 * calc_distance_satisfaction(dist_matrix[k, idx]) + 0.3 * s2_c + 0.5 * 1.0, 0.6, 1.0)
+                for si in range(6):
+                    eff = kd[si] * S_k
+                    total_m_rev += eff * prices[si]; total_m_cost += eff * service_costs_base[si]
+                    if si < 5: total_m_sub += eff * 2
+            m_sub = min(total_m_sub, daily_subsidy_caps[sz] * 30)
+            a_rev = total_m_rev * 12; a_sub = m_sub * 12; a_cost = total_m_cost * 12
+            a_profit = a_rev + a_sub - a_cost - op_annual - dep_annual
+            prate = a_profit / fixed_cost * 100
+            corr += 1
+
+        station_pr[idx] = {'profit_rate': prate, 'annual_revenue': a_rev,
+                           'annual_subsidy': a_sub, 'annual_profit': a_profit}
+        total_subsidy += a_sub
+        total_profit += a_profit
+
+    # 社区满意度（使用不动点迭代S2，与独立Q3一致）
     community_sat = np.zeros(N)
-    for k in range(N):
-        si = assignment_s.get(k)
-        if si is not None:
-            d = dist_matrix[k, si]
+    for idx, sz in station_config_s:
+        assigned = [k for k, si in assignment_s.items() if si == idx]
+        if not assigned: continue
+        prices = station_prices[idx]
+        cap_t = monthly_capacity_arr[sz - 1]
+        # 初始S2基于负载估计
+        raw_load = sum(constrained_demand_s[k, :].sum() for k in assigned)
+        station_S2 = calc_utilization_satisfaction(min(raw_load / cap_t, 1.0) if cap_t > 0 else 0.1)
+        # 不动点迭代
+        for _ in range(30):
+            total_eff = 0.0
+            for kk in assigned:
+                kk_d = constrained_demand_s[kk, :]; kk_tot = kk_d.sum()
+                kk_S1 = calc_distance_satisfaction(dist_matrix[kk, idx])
+                kk_ratios = prices / (service_prices_base + 1e-10)
+                kk_S3_per = np.array([calc_price_satisfaction(pr) for pr in kk_ratios])
+                kk_wS3 = np.sum(kk_d * kk_S3_per) / kk_tot if kk_tot > 0 else 1.0
+                kk_S = np.clip(0.2 * kk_S1 + 0.3 * station_S2 + 0.5 * kk_wS3, 0.6, 1.0)
+                total_eff += kk_tot * kk_S
+            util_new = total_eff / cap_t if cap_t > 0 else 0
+            S2_new = calc_utilization_satisfaction(min(util_new, 1.0))
+            if abs(S2_new - station_S2) < 0.001: break
+            station_S2 = S2_new
+        for k in assigned:
+            d = dist_matrix[k, idx]
             S1 = calc_distance_satisfaction(d)
-            prices = station_prices[si]
-            price_ratios = prices / (service_prices_base + 1e-10)
-            S3_per_service = np.array([calc_price_satisfaction(pr) for pr in price_ratios])
             k_demand = constrained_demand_s[k, :]
+            kk_ratios = prices / (service_prices_base + 1e-10)
+            kk_S3_per = np.array([calc_price_satisfaction(pr) for pr in kk_ratios])
             total_d = k_demand.sum()
-            w_S3 = np.sum(k_demand * S3_per_service) / total_d if total_d > 0 else 1.0
-            community_sat[k] = np.clip(0.2 * S1 + 0.3 * 0.85 + 0.5 * w_S3, 0.6, 1.0)
+            w_S3 = np.sum(k_demand * kk_S3_per) / total_d if total_d > 0 else 1.0
+            community_sat[k] = np.clip(0.2 * S1 + 0.3 * station_S2 + 0.5 * w_S3, 0.6, 1.0)
 
     avg_community_sat = np.mean(community_sat[community_sat > 0]) if any(community_sat > 0) else 0
 
@@ -519,88 +611,188 @@ for c in comparison:
 # ============================================================
 # 可视化
 # ============================================================
-print("\n生成可视化图表...")
+# ============================================================
+# 可视化（美化升级版，文件名与原版一致）
+# ============================================================
+print("\n生成美化版可视化图表...")
 
+# ========== 全局样式 ==========
+plt.rcParams.update({
+    'font.family': 'sans-serif',
+    'font.sans-serif': ['Microsoft YaHei', 'Arial'],
+    'font.size': 10,
+    'axes.titlesize': 13,
+    'axes.labelsize': 11,
+    'axes.edgecolor': '#777777',
+    'axes.linewidth': 0.8,
+    'grid.alpha': 0.3,
+    'grid.linestyle': '--',
+    'legend.fontsize': 9,
+    'figure.facecolor': 'white',
+})
+
+# 统一低饱和学术色板
+COLORS = {
+    'blue':   '#3A6B8C',
+    'red':    '#C44E52',
+    'orange': '#D48E3C',
+    'green':  '#4A8C7D',
+    'purple': '#735D78',
+    'gray':   '#666666',
+}
+
+# ===== 动态获取场景名，保留原逻辑 =====
 scenario_names = list(all_results.keys())
 n_scenarios = len(scenario_names)
 
-# 图1：覆盖率与满意度对比
-fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
+# 生成短标签（用于x轴，避免过长换行）
+# 如果你的原始键名是 "基准方案" "场景1\n增长率+转移" 这类，可以直接使用原短标签逻辑
+# 这里用原方案中的短标签生成方式，并去除换行符
+short_labels = []
+for s in scenario_names:
+    if '基准' in s:
+        short_labels.append('基准')
+    elif '场景1' in s:
+        short_labels.append('场景1')
+    elif '场景2' in s:
+        short_labels.append('场景2')
+    elif '场景3' in s:
+        short_labels.append('场景3')
+    else:
+        short_labels.append(s[:5])  # 兜底截断
 
-x_s = np.arange(n_scenarios)
+# ===== 数据提取 =====
 coverage_vals = [all_results[s]['coverage'] * 100 for s in scenario_names]
 sat_q2_vals = [all_results[s]['q2_satisfaction'] for s in scenario_names]
 sat_q3_vals = [all_results[s]['q3_satisfaction'] for s in scenario_names]
-
-width = 0.3
-ax1.bar(x_s - width/2, coverage_vals, width, color='#2E86AB', alpha=0.85, label='覆盖率(%)')
-ax1_twin = ax1.twinx()
-ax1_twin.plot(x_s, sat_q2_vals, 'o-', color='#C1121F', linewidth=2.5, markersize=10, label='满意度(Q2)')
-ax1_twin.plot(x_s, sat_q3_vals, 's--', color='#F18F01', linewidth=2.5, markersize=10, label='满意度(Q3)')
-
-ax1.set_xticks(x_s)
-short_labels = ['基准', '场景1\n增长率+转移', '场景2\n成本+20%', '场景3\n预算140']
-ax1.set_xticklabels(short_labels, fontsize=8)
-ax1.set_ylabel('覆盖率 (%)', fontsize=12, color='#2E86AB')
-ax1_twin.set_ylabel('满意度', fontsize=12, color='#C1121F')
-ax1.set_title('各场景覆盖率与满意度', fontsize=14)
-lines1, labels1 = ax1.get_legend_handles_labels()
-lines2, labels2 = ax1_twin.get_legend_handles_labels()
-ax1_twin.legend(lines1 + lines2, labels1 + labels2, fontsize=9, loc='lower right')
-ax1.grid(True, linestyle='--', alpha=0.3, axis='y')
-
-# 右：成本与补贴
 cost_vals = [all_results[s]['total_cost'] for s in scenario_names]
 subsidy_vals = [all_results[s]['total_subsidy'] / 10000 for s in scenario_names]
 profit_vals = [all_results[s]['total_profit'] / 10000 for s in scenario_names]
 
-ax2.bar(x_s - width, cost_vals, width, color='#2E86AB', alpha=0.85, label='建设成本(万)')
-ax2.bar(x_s, subsidy_vals, width, color='#F18F01', alpha=0.85, label='年补贴(万)')
-ax2.bar(x_s + width, profit_vals, width, color='#2A9D8F', alpha=0.85, label='年利润(万)')
-ax2.set_xticks(x_s)
-ax2.set_xticklabels(short_labels, fontsize=8)
-ax2.set_ylabel('金额 (万元)', fontsize=12)
-ax2.set_title('各场景成本与补贴对比', fontsize=14)
-ax2.legend(fontsize=9)
-ax2.grid(True, linestyle='--', alpha=0.3, axis='y')
+# =============================================
+# 图1：覆盖率与满意度对比 (原文件名)
+# =============================================
+fig1, (ax1, ax2) = plt.subplots(1, 2, figsize=(15, 6))
+fig1.subplots_adjust(wspace=0.35)
 
-plt.tight_layout()
+x = np.arange(n_scenarios)
+width = 0.35
+
+# 左：覆盖率柱状图 + 双轴满意度
+bars = ax1.bar(x, coverage_vals, width, color=COLORS['blue'], alpha=0.9,
+               edgecolor='white', linewidth=0.5, label='覆盖率 (%)')
+ax1_twin = ax1.twinx()
+line1, = ax1_twin.plot(x, sat_q2_vals, 'D-', color=COLORS['red'],
+                       linewidth=2.2, markersize=9, label='满意度 Q2')
+line2, = ax1_twin.plot(x, sat_q3_vals, 's--', color=COLORS['orange'],
+                       linewidth=2.2, markersize=9, label='满意度 Q3')
+
+# 数据标签
+for bar, val in zip(bars, coverage_vals):
+    ax1.text(bar.get_x() + bar.get_width()/2., bar.get_height() + 0.3,
+             f'{val:.1f}%', ha='center', fontsize=9, color=COLORS['blue'])
+for i, (q2, q3) in enumerate(zip(sat_q2_vals, sat_q3_vals)):
+    ax1_twin.text(x[i], q2 , f'{q2:.3f}', ha='center', fontsize=8, color="#F2A9A9")
+    ax1_twin.text(x[i], q3 , f'{q3:.3f}', ha='center', fontsize=8, color="#F2E2AC")
+
+ax1.set_xticks(x)
+ax1.set_xticklabels(short_labels)
+ax1.set_ylabel('覆盖率 (%)', color=COLORS['blue'])
+ax1_twin.set_ylabel('满意度', color=COLORS['red'])
+ax1.set_title('覆盖率与满意度双维对比', fontweight='bold', pad=12)
+
+# 固定双轴范围，确保标签在可视区内
+ax1.set_ylim(0, max(coverage_vals) * 1.15)
+all_sat = sat_q2_vals + sat_q3_vals
+ax1_twin.set_ylim(min(all_sat) * 0.92, max(all_sat) * 1.08)
+
+# 合并图例，放在右下角
+lines1, labels1 = ax1.get_legend_handles_labels()
+lines2, labels2 = ax1_twin.get_legend_handles_labels()
+ax1_twin.legend(lines1 + lines2, labels1 + labels2, loc='lower right',
+                frameon=True, fancybox=True, framealpha=0.9, edgecolor='#cccccc')
+ax1.grid(True, axis='y', linestyle=':', alpha=0.4)
+
+
+# 右：成本补贴水平条形图
+y_pos = np.arange(n_scenarios)
+bar_h = 0.25
+ax2.barh(y_pos + bar_h, cost_vals, bar_h, color=COLORS['blue'], alpha=0.9, label='建设成本(万)')
+ax2.barh(y_pos, subsidy_vals, bar_h, color=COLORS['orange'], alpha=0.9, label='年补贴(万)')
+ax2.barh(y_pos - bar_h, profit_vals, bar_h, color=COLORS['green'], alpha=0.9, label='年利润(万)')
+
+for i, (c, s, p) in enumerate(zip(cost_vals, subsidy_vals, profit_vals)):
+    ax2.text(c + 1, y_pos[i] + bar_h, f'{c:.0f}', va='center', fontsize=8, color=COLORS['blue'])
+    ax2.text(s + 0.3, y_pos[i], f'{s:.1f}', va='center', fontsize=8, color=COLORS['orange'])
+    ax2.text(p + 0.3, y_pos[i] - bar_h, f'{p:.1f}', va='center', fontsize=8, color=COLORS['green'])
+
+ax2.set_yticks(y_pos)
+ax2.set_yticklabels(short_labels)
+ax2.set_xlabel('金额 (万元)')
+ax2.set_title('成本补贴与利润结构', fontweight='bold', pad=12)
+ax2.legend(loc='lower right', frameon=True, fancybox=True)
+ax2.grid(True, axis='x', linestyle=':', alpha=0.4)
+
 plt.savefig('figures/问题4_灵敏度对比.png', dpi=300, bbox_inches='tight')
 plt.close()
 print("  [OK] figures/问题4_灵敏度对比.png")
 
-# 图2：站点配置变化 + 参数敏感性雷达图
-fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
+# =============================================
+# 图2：站点配置 + 敏感性雷达图 (原文件名)
+# =============================================
+fig2 = plt.figure(figsize=(14, 6))
+ax_left = fig2.add_subplot(1, 2, 1)
 
-# 左：各场景站点数量与规模
+size_colors = {'大型': COLORS['red'], '中型': COLORS['orange'], '小型': COLORS['blue']}
+size_order = ['大型', '中型', '小型']
+
 for i, sname in enumerate(scenario_names):
     r = all_results[sname]
-    sizes_count = {'小型': 0, '中型': 0, '大型': 0}
-    for sz_name in r['sizes_summary']:
-        sizes_count[sz_name] = sizes_count.get(sz_name, 0) + 1
-    bottom = 0
-    for sz_label, color in [('大型', '#C1121F'), ('中型', '#F18F01'), ('小型', '#2E86AB')]:
-        count = sizes_count.get(sz_label, 0)
-        if count > 0:
-            ax1.bar(i, count, 0.5, bottom=bottom, color=color, alpha=0.85, label=sz_label if i == 0 else '')
-            bottom += count
-    ax1.text(i, bottom + 0.1, f'{r["n_stations"]}', ha='center', fontsize=11, fontweight='bold')
+    sizes_count = {'小型':0, '中型':0, '大型':0}
+    for sz in r['sizes_summary']:
+        sizes_count[sz] = sizes_count.get(sz, 0) + 1
 
-ax1.set_xticks(x_s)
-ax1.set_xticklabels(short_labels, fontsize=8)
-ax1.set_ylabel('站点数量', fontsize=12)
-ax1.set_title('各场景站点配置', fontsize=14)
-ax1.legend(fontsize=10)
-ax1.set_ylim(0, 8)
-ax1.grid(True, linestyle='--', alpha=0.3, axis='y')
+    left = 0
+    for size in size_order:
+        cnt = sizes_count[size]
+        if cnt > 0:
+            ax_left.barh(i, cnt, 0.6, left=left, color=size_colors[size],
+                        alpha=0.9, edgecolor='white', linewidth=0.5,
+                        label=size if i == 0 else '')
+            left += cnt
+    ax_left.text(left + 0.1, i, str(r['n_stations']), va='center',
+                 fontweight='bold', fontsize=11, color='#333333')
 
-# 右：关键指标相对变化率（雷达图数据）
-# 计算各场景相对基准的变化率
-base = all_results['基准方案']
-metrics_labels = ['老人数', '覆盖率', 'Q3满意度', '建设成本', '年补贴', '年利润']
-n_metrics = len(metrics_labels)
+ax_left.set_yticks(np.arange(n_scenarios))
+ax_left.set_yticklabels(short_labels)
+ax_left.set_xlabel('站点数量')
+ax_left.set_title('站点规模构成', fontweight='bold', pad=12)
+ax_left.legend(loc='lower right', ncol=3, frameon=True, fancybox=True)
+ax_left.set_xlim(0, max([all_results[s]['n_stations'] for s in scenario_names]) + 1.5)
+ax_left.grid(True, axis='x', linestyle=':', alpha=0.4)
 
-for i, sname in enumerate(scenario_names[1:], 1):
+# 右侧雷达图
+ax_right = fig2.add_subplot(1, 2, 2, projection='polar')
+
+metrics = ['老人数', '覆盖率', 'Q3满意度', '建设成本', '年补贴', '年利润']
+n_metrics = len(metrics)
+angles = np.linspace(0, 2 * np.pi, n_metrics, endpoint=False).tolist()
+angles += angles[:1]
+
+# 自动识别基准方案（通常是第一个或包含"基准"的键）
+base_key = [s for s in scenario_names if '基准' in s][0]
+base = all_results[base_key]
+
+scene_styles = [
+    (COLORS['red'], '--'),
+    (COLORS['orange'], '-.'),
+    (COLORS['blue'], ':')
+]
+
+scene_idx = 0
+for sname in scenario_names:
+    if sname == base_key:
+        continue
     r = all_results[sname]
     changes = [
         (r['total_elderly'] / base['total_elderly'] - 1) * 100,
@@ -610,22 +802,79 @@ for i, sname in enumerate(scenario_names[1:], 1):
         (r['total_subsidy'] / base['total_subsidy'] - 1) * 100 if base['total_subsidy'] > 0 else 0,
         (r['total_profit'] / base['total_profit'] - 1) * 100 if base['total_profit'] != 0 else 0,
     ]
-    short_sname = ['场景1:增长率+转移', '场景2:成本+20%', '场景3:预算140'][i-1]
-    ax2.plot(range(n_metrics), changes, 'o-', linewidth=2, markersize=8, label=short_sname)
+    values = changes + changes[:1]
+    color, ls = scene_styles[scene_idx]
+    label = short_labels[scenario_names.index(sname)]  # 使用对应的短标签
+    ax_right.fill(angles, values, alpha=0.05, color=color)
+    ax_right.plot(angles, values, 'o-', linewidth=2, linestyle=ls, color=color,
+                  markersize=7, label=label)
+    for ang, val in zip(angles, values):
+        if abs(val) > 1:
+            ax_right.text(ang, val + (3 if val>0 else -5), f'{val:.0f}%',
+                          ha='center', fontsize=7, color=color)
+    scene_idx += 1
 
-ax2.set_xticks(range(n_metrics))
-ax2.set_xticklabels(metrics_labels, fontsize=9)
-ax2.set_ylabel('相对基准变化率 (%)', fontsize=12)
-ax2.set_title('参数敏感性分析', fontsize=14)
-ax2.axhline(y=0, color='gray', linestyle='-', alpha=0.3)
-ax2.legend(fontsize=9)
-ax2.grid(True, linestyle='--', alpha=0.6)
+ax_right.plot(angles, [0]*(n_metrics+1), color='gray', linewidth=0.8, linestyle='-', alpha=0.4)
+ax_right.set_xticks(angles[:-1])
+ax_right.set_xticklabels(metrics, fontsize=9)
+ax_right.set_yticklabels([])
+ax_right.set_title('参数敏感性雷达图\n(相对基准变化率)', fontweight='bold', pad=20, color='#333333')
+ax_right.legend(loc='upper right', bbox_to_anchor=(1.25, 1.1), frameon=True, fancybox=True)
+ax_right.grid(True, linestyle=':', alpha=0.4)
 
 plt.tight_layout()
 plt.savefig('figures/问题4_站点配置与敏感性.png', dpi=300, bbox_inches='tight')
 plt.close()
 print("  [OK] figures/问题4_站点配置与敏感性.png")
 
+# =============================================
+# 额外添加的综合看板图（新文件）
+# =============================================
+fig3, axes = plt.subplots(2, 3, figsize=(16, 8))
+# 用 subplots_adjust 手动控制间距，避免 tight_layout 计算溢出
+fig3.subplots_adjust(left=0.08, right=0.95, top=0.92, bottom=0.08,
+                     wspace=0.3, hspace=0.4)
+fig3.suptitle('各场景关键指标相对基准变化率', fontsize=14, fontweight='bold')
+
+metric_names = ['老人数', '覆盖率', 'Q3满意度', '建设成本', '年补贴', '年利润']
+base_vals = [
+    base['total_elderly'], base['coverage']*100, base['q3_satisfaction'],
+    base['total_cost'], base['total_subsidy']/10000, base['total_profit']/10000
+]
+
+for idx, (ax, mname) in enumerate(zip(axes.flatten(), metric_names)):
+    changes = []
+    for sname in scenario_names:
+        if sname == base_key:
+            continue
+        r = all_results[sname]
+        vals = [
+            r['total_elderly'], r['coverage']*100, r['q3_satisfaction'],
+            r['total_cost'], r['total_subsidy']/10000, r['total_profit']/10000
+        ]
+        val = vals[idx]
+        if base_vals[idx] != 0:
+            ch = (val / base_vals[idx] - 1) * 100
+        else:
+            ch = 0
+        changes.append(ch)
+
+    x = np.arange(len(changes))
+    bars = ax.bar(x, changes, color=[COLORS['red'], COLORS['orange'], COLORS['blue']],
+                  alpha=0.85, edgecolor='white')
+    ax.set_xticks(x)
+    ax.set_xticklabels([short_labels[scenario_names.index(s)] for s in scenario_names if s != base_key])
+    ax.set_title(mname, fontweight='bold')
+    ax.axhline(y=0, color='gray', linestyle='-', alpha=0.3)
+    ax.grid(True, axis='y', linestyle=':', alpha=0.4)
+    for bar, ch in zip(bars, changes):
+        ax.text(bar.get_x() + bar.get_width()/2., bar.get_height() + (1 if ch>=0 else -1),
+                f'{ch:.1f}%', ha='center', fontsize=8)
+
+# 保存时不使用 bbox_inches='tight'，避免后端溢出
+plt.savefig('figures/问题4_综合指标变化率看板.png', dpi=300)
+plt.close()
+print("  [OK] 额外添加：figures/问题4_综合指标变化率看板.png")
 # ============================================================
 # 保存结果
 # ============================================================
